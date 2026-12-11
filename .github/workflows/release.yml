@@ -1,0 +1,63 @@
+name: Publier une version
+
+# Se lance à chaque envoi sur « main » (ou à la main depuis l'onglet Actions).
+# Lit la version dans logibanque.php. Si la release correspondante (ex. v1.6.0)
+# n'existe pas encore : construit logibanque.zip (dossier « logibanque/ ») et la publie.
+# Les sites WordPress qui ont LogiBanque voient alors la mise à jour.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lire la version
+        id: v
+        run: |
+          HEADER=$(grep -m1 -E '^\s*\*\s*Version:' logibanque.php | sed -E 's/.*Version:\s*//' | tr -d '[:space:]')
+          CONST=$(grep -m1 "LB_VERSION'" logibanque.php | sed -E "s/.*'LB_VERSION', '([^']+)'.*/\1/")
+          echo "En-tête : $HEADER · constante : $CONST"
+          if [ "$HEADER" != "$CONST" ]; then
+            echo "::error::« Version: » ($HEADER) et LB_VERSION ($CONST) doivent être identiques dans logibanque.php."
+            exit 1
+          fi
+          echo "version=$HEADER" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier si cette version est déjà publiée
+        id: exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "La version v${{ steps.v.outputs.version }} existe déjà : rien à publier."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Construire logibanque.zip
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          mkdir -p build/logibanque
+          git archive HEAD | tar -x -C build/logibanque
+          cd build && zip -rq ../logibanque.zip logibanque
+          cd .. && unzip -l logibanque.zip
+
+      - name: Publier la release
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" logibanque.zip \
+            --target "$GITHUB_SHA" \
+            --title "LogiBanque v${{ steps.v.outputs.version }}" \
+            --generate-notes
