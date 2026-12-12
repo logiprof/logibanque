@@ -528,8 +528,9 @@ class LB_Admin {
 		}
 		echo '</div>';
 
-		echo '<div class="lb-box"><h2>Nouvelles questions de Sensei</h2><p>Ajoute les questions publiées dans Sensei qui ne sont pas encore dans la banque. Le module est lu dans la catégorie de la question (« M102.4 », « M311 Évaluation »…), le domaine vient du module. Les nouvelles questions arrivent sans charge et avec le statut « proposée » : classez-les dans « Questions ».</p>';
-		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary">Ajouter les nouvelles questions de Sensei</button></form></div>'; // phpcs:ignore
+		echo '<div class="lb-box"><h2>Synchronisation avec Sensei</h2><p>La banque suit Sensei toute seule : à chaque enregistrement d’une question, une fois par jour et à chaque mise à jour de LogiBanque. Les questions publiées qui manquent sont ajoutées (module lu dans la catégorie Sensei, charge proposée d’après la leçon), celles mises à la corbeille sont retirées (leur classement revient si elles sont restaurées), et une question rangée dans la catégorie d’un autre module change de module. Le texte, les réponses et les explications sont toujours lus en direct dans Sensei.</p>';
+		echo self::sync_report(); // phpcs:ignore
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary">Synchroniser avec Sensei maintenant</button></form></div>'; // phpcs:ignore
 
 		echo '<div class="lb-box"><h2>Exporter</h2><p>Toute la banque en CSV (séparateur point-virgule, UTF-8) : classement, mots-clés et texte des questions. Pratique pour une sauvegarde ou un travail dans Excel.</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_csv' ), 'lb_export_csv' ) ) . '">Télécharger le CSV</a></div>';
 
@@ -545,8 +546,44 @@ class LB_Admin {
 
 	public static function do_import_sensei() {
 		self::check( 'lb_import_sensei' );
-		list( $n, $nomod ) = LB_Merge::import_from_sensei();
-		self::back( 'lb-import', $n . ' nouvelle(s) question(s) ajoutée(s).' . ( $nomod ? ' ' . $nomod . ' question(s) sans module dans leur catégorie Sensei n’ont pas été ajoutées.' : '' ) );
+		$r = LB_Sync::run();
+		self::back( 'lb-import', $r['arret'] ? $r['arret'] : 'Synchronisation faite : la banque suit Sensei.' );
+	}
+
+	/** Dernière synchronisation, en clair. */
+	private static function sync_report() {
+		$r = (array) get_option( LB_Sync::REPORT, array() );
+		if ( empty( $r['date'] ) ) {
+			return '<p><i>Pas encore de synchronisation.</i></p>';
+		}
+		$link = function ( $id ) {
+			return '<a href="' . esc_url( admin_url( 'post.php?post=' . (int) $id . '&action=edit' ) ) . '">' . (int) $id . '</a>';
+		};
+		$li  = array();
+		$li[] = number_format_i18n( (int) $r['sensei'] ) . ' questions publiées dans Sensei';
+		$li[] = (int) $r['ajoutees'] . ' question(s) ajoutée(s)' . ( $r['ajoutees'] ? ' (statut « proposée », charge proposée : à vérifier dans « Questions » avec le mot-clé <code>nouvelle-sensei</code>)' : '' );
+		if ( ! empty( $r['restaurees'] ) ) {
+			$li[] = (int) $r['restaurees'] . ' question(s) restaurée(s) avec leur ancien classement';
+		}
+		$li[] = (int) $r['retirees'] . ' question(s) retirée(s) (corbeille, brouillon ou effacée dans Sensei)';
+		$li[] = (int) $r['titres'] . ' titre(s) mis à jour';
+		if ( ! empty( $r['deplacees'] ) ) {
+			$li[] = count( $r['deplacees'] ) . ' question(s) changée(s) de module : ' . esc_html( implode( ' ; ', array_slice( $r['deplacees'], 0, 30 ) ) ) . ( count( $r['deplacees'] ) > 30 ? '…' : '' );
+		}
+		if ( ! empty( $r['sans_module'] ) ) {
+			$li[] = count( $r['sans_module'] ) . ' question(s) sans module trouvé, pas ajoutée(s) (ajoutez une catégorie « M… » dans Sensei) : ' . implode( ', ', array_map( $link, array_slice( $r['sans_module'], 0, 40 ) ) ) . ( count( $r['sans_module'] ) > 40 ? '…' : '' );
+		}
+		$done = (array) get_option( LB_Sync::LISTS, array() );
+		foreach ( LB_Sync::lists() as $key => $l ) {
+			if ( isset( $done[ $key ] ) ) {
+				$li[] = (int) $done[ $key ] . ' question(s) écartée(s) des jeux : ' . esc_html( $l['titre'] ?? $key ) . ' (statut « exclue », mot-clé <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&mot=' . rawurlencode( $l['mot'] ) ) ) . '"><code>' . esc_html( $l['mot'] ) . '</code></a>)';
+			}
+		}
+		$out = '<p><b>Dernière synchronisation : ' . esc_html( mysql2date( 'd.m.Y H:i', $r['date'] ) ) . '</b></p>';
+		if ( ! empty( $r['arret'] ) ) {
+			$out .= '<div class="notice notice-warning inline"><p>' . esc_html( $r['arret'] ) . '</p></div>';
+		}
+		return $out . '<ul class="lb-list"><li>' . implode( '</li><li>', $li ) . '</li></ul>';
 	}
 
 	public static function do_export_csv() {

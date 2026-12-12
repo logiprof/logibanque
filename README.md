@@ -5,6 +5,8 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 ## Installation
 Téléversez `logibanque.zip` (Extensions › Ajouter › Téléverser), puis activez **LogiBanque**. À l'activation, la banque reprend le classement des questions de LogiTour et de LogiPoly s'ils sont installés ; sinon, elle lit les questions de Sensei. Les différences entre les deux jeux sont listées dans **LogiBanque › Écarts**.
 
+**Synchronisation avec Sensei.** La banque suit Sensei toute seule : à chaque enregistrement d'une question Sensei, une fois par jour et à chaque mise à jour de l'extension (bouton « Synchroniser avec Sensei maintenant » dans **Importer / exporter**). Questions publiées ajoutées, questions à la corbeille retirées (classement gardé pour une restauration), titres et catégories mis à jour. Le texte et les réponses sont toujours lus en direct dans Sensei. Les listes de `includes/exclusions.php` (numéros seulement) écartent des questions des jeux, une seule fois.
+
 Mises à jour automatiques : dès que le numéro `Version:` de `logibanque.php` augmente sur la branche `main`, WordPress propose la mise à jour.
 
 ## Brancher un jeu

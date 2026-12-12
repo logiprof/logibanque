@@ -137,6 +137,10 @@ class LB_Merge {
 		self::fill_domaine2();
 		LB_API::flush();
 		update_option( 'lb_merged', array( 'date' => current_time( 'mysql' ), 'sources' => $avail, 'questions' => count( $rows ), 'ecarts' => $n_ecarts ) );
+		// Les listes d'exclusion valent aussi après une nouvelle fusion.
+		if ( class_exists( 'LB_Sync' ) ) {
+			LB_Sync::apply_lists( null, true );
+		}
 		return array( count( $rows ), $n_mod, $n_ecarts );
 	}
 
@@ -172,66 +176,13 @@ class LB_Merge {
 	/* ---------- Ajout depuis Sensei ---------- */
 
 	/**
-	 * Ajoute les questions publiées de Sensei qui ne sont pas encore dans la banque.
-	 * Le module vient de la catégorie de la question (« M102.4 », « M311 Evaluation »…).
+	 * Remplissage depuis Sensei (sans copie de jeu) : synchronisation complète, voir LB_Sync.
 	 *
 	 * @return array( ajoutées, sans module )
 	 */
 	public static function import_from_sensei() {
-		global $wpdb;
-		if ( ! post_type_exists( 'question' ) ) {
-			return array( 0, 0 );
-		}
-		$have  = array_flip( array_map( 'intval', (array) $wpdb->get_col( 'SELECT question_id FROM ' . LB_DB::t( 'questions' ) ) ) ); // phpcs:ignore
-		$ids   = array_map( 'intval', (array) $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'question' AND post_status = 'publish'" ) ); // phpcs:ignore
-		$nomod = 0;
-		$batch = array();
-		$mods  = array();
-		foreach ( $ids as $id ) {
-			if ( isset( $have[ $id ] ) ) {
-				continue;
-			}
-			$terms = wp_get_post_terms( $id, 'question-category', array( 'fields' => 'names' ) );
-			$cat   = '';
-			$mod   = '';
-			foreach ( is_wp_error( $terms ) ? array() : (array) $terms as $t ) {
-				if ( preg_match( '/\bM\d{3}\b/u', $t, $m ) ) {
-					$mod = $m[0];
-					$cat = $t;
-					break;
-				}
-			}
-			if ( ! $mod ) {
-				++$nomod;
-				continue;
-			}
-			$known   = LB_API::module( $mod );
-			$batch[] = array(
-				'question_id' => $id,
-				'source'      => 'sensei',
-				'module'      => $mod,
-				'domaine'     => preg_match( '/math/i', $cat ) ? 'maths' : ( $known['domaine'] ?? '' ),
-				'charge'      => 0,
-				'statut'      => 'propose',
-				'titre'       => html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ),
-				'categorie'   => $cat,
-			);
-			$mods[ $mod ] = true;
-		}
-		LB_DB::put_questions( $batch );
-		// Modules inconnus : titre repris d'un cours Sensei dont le nom commence par le code.
-		foreach ( array_keys( $mods ) as $code ) {
-			if ( LB_API::module( $code ) ) {
-				continue;
-			}
-			$course = (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE post_type = 'course' AND post_status IN ('publish','private','draft') AND post_title LIKE %s ORDER BY ID LIMIT 1", $wpdb->esc_like( $code ) . '%' ) ); // phpcs:ignore
-			$titre  = trim( preg_replace( '/^' . $code . '\s*[–\-:|]*\s*/u', '', html_entity_decode( $course, ENT_QUOTES, 'UTF-8' ) ) );
-			$n      = (int) substr( $code, 1, 1 );
-			LB_DB::put_module( array( 'code' => $code, 'titre' => $titre, 'annee' => $n <= 3 ? '1' : ( $n <= 5 ? '2' : '3' ), 'orientation' => 'tc' ), false );
-		}
-		self::fill_domaine2();
-		LB_API::flush();
-		return array( count( $batch ), $nomod );
+		$r = LB_Sync::run();
+		return array( (int) $r['ajoutees'], count( (array) $r['sans_module'] ) );
 	}
 
 	/* ---------- CSV ---------- */

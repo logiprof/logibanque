@@ -3,7 +3,7 @@
  * Plugin Name:       LogiBanque – banque de questions
  * Plugin URI:        https://github.com/logiprof/LogiBanque
  * Description:       Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…) : classement des questions Sensei et questions propres, domaines, charges, mots-clés et statistiques communes.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Carlos Fontes – LogiProf
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LB_VERSION', '1.0.0' );
+define( 'LB_VERSION', '1.1.0' );
 define( 'LB_FILE', __FILE__ );
 define( 'LB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LB_URL', plugin_dir_url( __FILE__ ) );
@@ -25,6 +25,7 @@ require_once LB_DIR . 'includes/class-lb-db.php';
 require_once LB_DIR . 'includes/class-lb-content.php';
 require_once LB_DIR . 'includes/class-lb-api.php';
 require_once LB_DIR . 'includes/class-lb-merge.php';
+require_once LB_DIR . 'includes/class-lb-sync.php';
 require_once LB_DIR . 'includes/class-lb-editor.php';
 require_once LB_DIR . 'includes/class-lb-admin.php';
 require_once LB_DIR . 'includes/class-lb-updater.php';
@@ -137,9 +138,16 @@ register_activation_hook(
 		LB_Merge::first_fill();
 	}
 );
+register_deactivation_hook(
+	__FILE__,
+	function () {
+		wp_clear_scheduled_hook( LB_Sync::CRON );
+	}
+);
 
 add_action( 'plugins_loaded', array( 'LB_DB', 'maybe_upgrade' ) );
 LB_Editor::init();
+LB_Sync::init();
 LB_Updater::init();
 if ( is_admin() ) {
 	LB_Admin::init();
