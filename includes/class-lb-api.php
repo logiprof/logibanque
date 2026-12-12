@@ -41,6 +41,15 @@ class LB_API {
 		self::$modules = null;
 	}
 
+	/** Titre d'un module dans une langue (le français si la traduction manque). */
+	public static function module_title( $m, $lang = 'fr' ) {
+		$m = is_array( $m ) ? $m : (array) self::module( (string) $m );
+		if ( in_array( $lang, array( 'de', 'it' ), true ) && ! empty( $m[ 'titre_' . $lang ] ) ) {
+			return (string) $m[ 'titre_' . $lang ];
+		}
+		return (string) ( $m['titre'] ?? '' );
+	}
+
 	public static function module( $code ) {
 		$all = self::all_modules();
 		return $all[ $code ] ?? null;
@@ -90,8 +99,8 @@ class LB_API {
 	/** Conditions SQL (alias q = questions) pour des critères, hors domaine et charge. */
 	private static function where( $c, $with_domaine = true ) {
 		global $wpdb;
-		// Seulement des questions encore publiées (Sensei ou propres) : jamais une question à la corbeille.
-		$w   = array( "q.statut <> 'exclu'", 'q.doublon_de = 0', "EXISTS (SELECT 1 FROM {$wpdb->posts} p WHERE p.ID = q.question_id AND p.post_status = 'publish')" );
+		// La banque ne contient que les questions présentes dans Sensei à la dernière comparaison (et les questions propres publiées).
+		$w   = array( "q.statut <> 'exclu'", 'q.doublon_de = 0' );
 		if ( empty( $c['contexte'] ) ) {
 			$w[] = 'q.contexte = 0';
 		}

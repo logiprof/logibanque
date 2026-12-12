@@ -7,6 +7,7 @@
  * lb_motscles  : mots-clés libres d'une question.
  * lb_stats     : tirages et réussites par question et par jeu.
  * lb_ecarts    : différences trouvées entre les copies de LogiTour et de LogiPoly lors de la fusion.
+ * lb_contenus  : contenu de chaque question (fr, de, it), copié de Sensei ou traduit (voir LB_Store).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -15,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class LB_DB {
 
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -41,6 +42,8 @@ class LB_DB {
 			domaine varchar(20) NOT NULL DEFAULT '',
 			domaine2 varchar(20) NOT NULL DEFAULT '',
 			actif tinyint(1) NOT NULL DEFAULT 1,
+			titre_de varchar(190) NOT NULL DEFAULT '',
+			titre_it varchar(190) NOT NULL DEFAULT '',
 			PRIMARY KEY  (code)
 			) $c;"
 		);
@@ -91,6 +94,26 @@ class LB_DB {
 			val_logipoly varchar(190) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY question (question_id)
+			) $c;"
+		);
+		dbDelta(
+			'CREATE TABLE ' . self::t( 'contenus' ) . " (
+			question_id bigint(20) unsigned NOT NULL,
+			langue char(2) NOT NULL,
+			type varchar(20) NOT NULL DEFAULT 'multiple-choice',
+			titre text NOT NULL,
+			contenu longtext NOT NULL,
+			bonnes longtext NOT NULL,
+			fausses longtext NOT NULL,
+			explication text NOT NULL,
+			theme varchar(255) NOT NULL DEFAULT '',
+			image varchar(255) NOT NULL DEFAULT '',
+			empreinte char(32) NOT NULL DEFAULT '',
+			etat varchar(10) NOT NULL DEFAULT '',
+			note varchar(255) NOT NULL DEFAULT '',
+			maj datetime DEFAULT NULL,
+			PRIMARY KEY  (question_id,langue),
+			KEY langue_etat (langue,etat)
 			) $c;"
 		);
 		update_option( 'lb_db_version', self::DB_VERSION );
@@ -167,6 +190,11 @@ class LB_DB {
 		if ( ! $exists ) {
 			$wpdb->insert( self::t( 'modules' ), $data );
 		} elseif ( $replace ) {
+			$old = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT titre FROM ' . self::t( 'modules' ) . ' WHERE code = %s', $code ) ); // phpcs:ignore
+			if ( $old !== $data['titre'] ) {
+				$data['titre_de'] = ''; // titre changé : ses traductions seront refaites
+				$data['titre_it'] = '';
+			}
 			$wpdb->update( self::t( 'modules' ), $data, array( 'code' => $code ) );
 		}
 	}

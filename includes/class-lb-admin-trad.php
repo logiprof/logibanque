@@ -1,0 +1,317 @@
+<?php
+/**
+ * Pages « Traductions » (état, réglages, traduction en continu, liste à relire) et « Relire une traduction ».
+ *
+ * @package LogiBanque
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class LB_Admin_Trad {
+
+	const PER_PAGE = 40;
+
+	public static function init() {
+		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo' ) as $a ) {
+			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( 'lb_trad_', 'do_', $a ) ) );
+		}
+	}
+
+	private static function langs() {
+		return array( 'de' => 'Allemand', 'it' => 'Italien' );
+	}
+
+	/* ---------- État et réglages ---------- */
+
+	public static function page() {
+		global $wpdb;
+		if ( ! LB_Admin::header( 'Traductions', 'Les questions de LogiQ en allemand et en italien, traduites par l’IA du site' ) ) {
+			return;
+		}
+		$c    = LB_Store::counts();
+		$s    = LB_Translate::settings();
+		$ok   = LB_Translate::available( true );
+		$post = esc_url( admin_url( 'admin-post.php' ) );
+
+		if ( ! $ok ) {
+			echo '<div class="notice notice-error inline"><p><b>Aucune IA n’est prête sur le site.</b> LogiQ traduit avec l’IA de WordPress : installez et activez un fournisseur (par exemple « AI Provider for Anthropic »), puis enregistrez sa clé dans <a href="' . esc_url( admin_url( 'options-general.php?page=connectors-wp-admin' ) ) . '">Réglages › Connecteurs</a>. En attendant, les jeux affichent les questions en français.</p></div>';
+		}
+		echo '<div class="lb-cards">';
+		echo '<div class="lb-card"><b>' . number_format_i18n( $c['fr'] ) . '</b><span>questions en français</span><span>copie de Sensei et questions propres</span></div>';
+		foreach ( self::langs() as $l => $name ) {
+			$x    = $c[ $l ];
+			$done = $x['auto'] + $x['relue'];
+			$pct  = $c['fr'] ? floor( 100 * $done / $c['fr'] ) : 0;
+			echo '<div class="lb-card"><b>' . esc_html( $name ) . ' · ' . (int) $pct . ' %</b><span><progress max="' . (int) $c['fr'] . '" value="' . (int) $done . '" data-lang="' . esc_attr( $l ) . '"></progress></span>';
+			echo '<span><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=auto&langue=' . $l ) ) . '">' . number_format_i18n( $x['auto'] ) . ' à relire</a> · ' . number_format_i18n( $x['relue'] ) . ' relues · <span data-afaire="' . esc_attr( $l ) . '">' . number_format_i18n( $x['a_faire'] ) . '</span> à faire' . ( $x['erreur'] ? ' · <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=erreur&langue=' . $l ) ) . '" class="lb-hard">' . number_format_i18n( $x['erreur'] ) . ' en erreur</a>' : '' ) . '</span></div>';
+		}
+		echo '</div>';
+
+		// Traduire maintenant.
+		$rest = $c['de']['a_faire'] + $c['it']['a_faire'];
+		echo '<div class="lb-box"><h2>Traduire</h2><p>En arrière-plan, LogiQ traduit quelques lots toutes les 10 minutes jusqu’à ce que tout soit fait ; les questions modifiées dans Sensei lors de la comparaison de la semaine sont retraduites. Une traduction automatique est jouable tout de suite et marquée <b>à relire</b>. Pour aller plus vite, gardez cette page ouverte avec « Traduire en continu ».</p>';
+		echo '<p><button type="button" class="button button-primary" id="lb-trad-go" data-nonce="' . esc_attr( wp_create_nonce( 'lb_traduire' ) ) . '"' . disabled( ! $ok || ! $rest, true, false ) . '>Traduire en continu</button> <button type="button" class="button" id="lb-trad-stop" hidden>Arrêter</button> <span id="lb-trad-msg" class="lb-muted" aria-live="polite">' . ( $rest ? number_format_i18n( $rest ) . ' traduction(s) à faire.' : 'Tout est traduit.' ) . '</span></p>';
+		if ( $c['de']['erreur'] + $c['it']['erreur'] ) {
+			echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_retry', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_retry"><button class="button">Réessayer les traductions en erreur</button></form>'; // phpcs:ignore
+		}
+		$log = (array) get_option( LB_Translate::LOG, array() );
+		if ( $log ) {
+			echo '<details><summary>Derniers messages de l’IA</summary><ul class="lb-list">';
+			foreach ( array_reverse( $log ) as $e ) {
+				echo '<li>' . esc_html( mysql2date( 'd.m.Y H:i', $e[0] ) . ' : ' . $e[1] ) . '</li>';
+			}
+			echo '</ul></details>';
+		}
+		echo '</div>';
+
+		// Réglages.
+		echo '<div class="lb-box"><h2>Réglages</h2><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_settings', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_settings">'; // phpcs:ignore
+		echo '<p><label><input type="checkbox" name="auto" value="1"' . checked( (int) $s['auto'], 1, false ) . '> Traduire automatiquement en arrière-plan</label></p>';
+		echo '<p><label>Questions par appel à l’IA <input type="number" name="lot" min="1" max="20" value="' . (int) $s['lot'] . '" class="small-text"></label></p>';
+		echo '<p><label>Modèle préféré (facultatif) <input type="text" name="modele" value="' . esc_attr( $s['modele'] ) . '" class="regular-text" placeholder="vide : modèle par défaut du fournisseur"></label></p>';
+		echo '<p><button class="button">Enregistrer</button></p></form></div>';
+
+		self::listing();
+		echo '</div>';
+		self::script();
+	}
+
+	/** Liste filtrée des traductions (à relire par défaut). */
+	private static function listing() {
+		global $wpdb;
+		$g     = wp_unslash( $_GET ); // phpcs:ignore
+		$etat  = in_array( $g['etat'] ?? '', array( 'auto', 'relue', 'erreur' ), true ) ? $g['etat'] : 'auto';
+		$lang  = isset( self::langs()[ $g['langue'] ?? '' ] ) ? $g['langue'] : 'de';
+		$mod   = strtoupper( sanitize_text_field( $g['module'] ?? '' ) );
+		$paged = max( 1, (int) ( $g['paged'] ?? 1 ) );
+		$t     = LB_Store::t();
+		$tq    = LB_DB::t( 'questions' );
+		$w     = $wpdb->prepare( "x.langue = %s AND x.etat = %s", $lang, $etat ) . ( $mod ? $wpdb->prepare( ' AND q.module = %s', $mod ) : '' );
+		$from  = "$t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte = x.empreinte JOIN $tq q ON q.question_id = x.question_id";
+		$n     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $from WHERE $w" ); // phpcs:ignore
+		$rows  = (array) $wpdb->get_results( "SELECT q.question_id, q.module, f.titre AS fr, x.titre AS tr, x.note FROM $from WHERE $w ORDER BY q.module, q.question_id LIMIT " . self::PER_PAGE . ' OFFSET ' . ( ( $paged - 1 ) * self::PER_PAGE ), ARRAY_A ); // phpcs:ignore
+
+		echo '<div class="lb-box"><h2>Liste</h2><form method="get" class="lb-filters"><input type="hidden" name="page" value="lb-traductions">';
+		echo LB_Admin::select( 'langue', self::langs(), $lang, 'aria-label="Langue"' ); // phpcs:ignore
+		echo LB_Admin::select( 'etat', array( 'auto' => 'À relire', 'relue' => 'Relues', 'erreur' => 'En erreur' ), $etat, 'aria-label="État"' ); // phpcs:ignore
+		$mo = array( '' => 'Tous les modules' );
+		foreach ( LB_API::all_modules() as $m ) {
+			$mo[ $m['code'] ] = $m['code'] . ' ' . $m['titre'];
+		}
+		echo LB_Admin::select( 'module', $mo, $mod, 'aria-label="Module"' ); // phpcs:ignore
+		echo '<button class="button">Afficher</button></form>';
+		echo '<p class="lb-count"><strong>' . number_format_i18n( $n ) . '</strong> traduction(s)</p>';
+		if ( $rows ) {
+			echo '<table class="widefat lb-table"><thead><tr><th>N°</th><th>Module</th><th>Français</th><th>' . esc_html( self::langs()[ $lang ] ) . '</th><th></th></tr></thead><tbody>';
+			foreach ( $rows as $r ) {
+				$u = admin_url( 'admin.php?page=lb-traduction&id=' . (int) $r['question_id'] . '#lb-' . $lang );
+				echo '<tr><td>' . (int) $r['question_id'] . '</td><td>' . esc_html( $r['module'] ) . '</td><td>' . esc_html( $r['fr'] ) . '</td><td>' . ( 'erreur' === $etat ? '<span class="lb-hard">' . esc_html( $r['note'] ) . '</span>' : esc_html( $r['tr'] ) ) . '</td><td><a class="button" href="' . esc_url( $u ) . '">Relire</a></td></tr>';
+			}
+			echo '</tbody></table>';
+			$pages = (int) ceil( $n / self::PER_PAGE );
+			if ( $pages > 1 ) {
+				echo '<nav class="lb-pages">';
+				for ( $p = max( 1, $paged - 3 ); $p <= min( $pages, $paged + 3 ); $p++ ) {
+					echo $p === $paged ? '<span class="button disabled">' . (int) $p . '</span> ' : '<a class="button" href="' . esc_url( add_query_arg( 'paged', $p ) ) . '">' . (int) $p . '</a> ';
+				}
+				echo '</nav>';
+			}
+		}
+		echo '</div>';
+	}
+
+	private static function script() {
+		?>
+		<script>
+		( function () {
+			const go = document.getElementById( 'lb-trad-go' ), stop = document.getElementById( 'lb-trad-stop' ), msg = document.getElementById( 'lb-trad-msg' );
+			if ( ! go ) { return; }
+			let on = false, total = 0;
+			const step = () => {
+				if ( ! on ) { return; }
+				const body = new URLSearchParams( { action: 'lb_traduire', _ajax_nonce: go.dataset.nonce } );
+				fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', body } ).then( r => r.json() ).then( r => {
+					if ( ! r.success ) { msg.textContent = r.data || 'Erreur.'; end(); return; }
+					const d = r.data; total += d.faites;
+					[ 'de', 'it' ].forEach( l => {
+						const p = document.querySelector( 'progress[data-lang="' + l + '"]' ), a = document.querySelector( '[data-afaire="' + l + '"]' );
+						if ( p ) { p.value = d.counts[ l ].auto + d.counts[ l ].relue; }
+						if ( a ) { a.textContent = d.counts[ l ].a_faire.toLocaleString( 'fr-CH' ); }
+					} );
+					msg.textContent = total + ' traduction(s) faite(s) · ' + Math.max( 0, d.reste ) + ' à faire' + ( d.erreurs ? ' · ' + d.erreurs + ' erreur(s)' : '' ) + ( ! d.faites && d.dernier ? ' · ' + d.dernier : '' );
+					if ( d.reste > 0 && ( d.faites || d.erreurs ) ) { setTimeout( step, 500 ); } else { if ( d.reste <= 0 ) { msg.textContent += ' · Terminé.'; } end(); }
+				} ).catch( () => { msg.textContent = 'Connexion interrompue : réessayez.'; end(); } );
+			};
+			const end = () => { on = false; go.hidden = false; stop.hidden = true; };
+			go.addEventListener( 'click', () => { on = true; go.hidden = true; stop.hidden = false; msg.textContent = 'Traduction en cours…'; step(); } );
+			stop.addEventListener( 'click', end );
+		} )();
+		</script>
+		<?php
+	}
+
+	/* ---------- Une question ---------- */
+
+	public static function page_one() {
+		$id  = (int) ( $_GET['id'] ?? 0 ); // phpcs:ignore
+		$row = LB_API::row( $id );
+		if ( ! LB_Admin::header( 'Relire une traduction', $row ? 'Question n° ' . $id . ' · ' . $row['module'] : '' ) ) {
+			return;
+		}
+		$all = LB_Store::all( $id );
+		if ( ! $row || empty( $all['fr'] ) ) {
+			echo '<p>Cette question n’a pas encore de copie dans LogiQ (elle sera faite à la prochaine comparaison avec Sensei).</p><p><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions' ) ) . '">← Traductions</a></p></div>';
+			return;
+		}
+		$fr   = $all['fr'];
+		$post = esc_url( admin_url( 'admin-post.php' ) );
+		$link = get_edit_post_link( $id );
+		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions' ) ) . '">← Traductions</a> · <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&s=' . $id ) ) . '">Classement de la question</a>' . ( $link ? ' · <a href="' . esc_url( $link ) . '">' . ( 'banque' === $row['source'] ? 'Modifier le français' : 'Ouvrir dans Sensei' ) . '</a>' : '' ) . '</p>';
+		echo '<div class="lb-tr-grid">';
+		echo '<section class="lb-box"><h2>Français <span class="lb-muted">(copie de ' . ( 'banque' === $row['source'] ? 'la question propre' : 'Sensei' ) . ' du ' . esc_html( mysql2date( 'd.m.Y', $fr['maj'] ) ) . ')</span></h2>' . self::view( $fr ) . '</section>';
+		foreach ( self::langs() as $l => $name ) {
+			$tr  = $all[ $l ] ?? null;
+			$st  = LB_Store::state( $fr, $tr );
+			$lab = array( 'a_faire' => 'à faire', 'auto' => 'traduction automatique, à relire', 'relue' => 'relue', 'erreur' => 'erreur' );
+			$d   = ( $tr && in_array( $st, array( 'auto', 'relue' ), true ) ) ? $tr : null;
+			echo '<section class="lb-box" id="lb-' . esc_attr( $l ) . '"><h2>' . esc_html( $name ) . ' <span class="lb-tb lb-tb-' . esc_attr( $st ) . '">' . esc_html( $lab[ $st ] ) . '</span></h2>';
+			if ( 'erreur' === $st ) {
+				echo '<p class="lb-hard">' . esc_html( $tr['note'] ) . '</p>';
+			}
+			echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_save"><input type="hidden" name="id" value="' . (int) $id . '"><input type="hidden" name="langue" value="' . esc_attr( $l ) . '">'; // phpcs:ignore
+			echo self::field( 'titre', 'Question', $d['titre'] ?? '', 2 ); // phpcs:ignore
+			if ( '' !== trim( (string) $fr['contenu'] ) ) {
+				echo self::field( 'contenu', 'Texte complémentaire (HTML)', $d['contenu'] ?? '', 4 ); // phpcs:ignore
+			}
+			if ( 'boolean' !== $fr['type'] && $fr['bonnes'] ) {
+				echo self::field( 'bonnes', 'gap-fill' === $fr['type'] ? 'Texte à trous (avant||réponse||après)' : ( 'ordering' === $fr['type'] ? 'Éléments dans le bon ordre (un par ligne)' : 'Bonne(s) réponse(s), une par ligne (' . count( $fr['bonnes'] ) . ')' ), implode( "\n", (array) ( $d['bonnes'] ?? array() ) ), max( 2, count( $fr['bonnes'] ) ) ); // phpcs:ignore
+			}
+			if ( $fr['fausses'] ) {
+				echo self::field( 'fausses', 'Mauvaises réponses, une par ligne (' . count( $fr['fausses'] ) . ')', implode( "\n", (array) ( $d['fausses'] ?? array() ) ), max( 2, count( $fr['fausses'] ) ) ); // phpcs:ignore
+			}
+			echo self::field( 'explication', 'Explication', $d['explication'] ?? '', 3 ); // phpcs:ignore
+			echo self::field( 'theme', 'Thème', $d['theme'] ?? '', 1 ); // phpcs:ignore
+			echo '<p><button class="button button-primary">Enregistrer et marquer comme relue</button></p></form>';
+			echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_redo', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_redo"><input type="hidden" name="id" value="' . (int) $id . '"><input type="hidden" name="langue" value="' . esc_attr( $l ) . '"><button class="button-link">Faire retraduire par l’IA</button></form></section>'; // phpcs:ignore
+		}
+		echo '</div></div>';
+	}
+
+	private static function view( $c ) {
+		$h = '<p><b>' . esc_html( $c['titre'] ) . '</b> <span class="lb-muted">(' . esc_html( lb_types()[ $c['type'] ] ?? $c['type'] ) . ')</span></p>';
+		if ( '' !== trim( (string) $c['contenu'] ) ) {
+			$h .= '<div class="lb-tr-content">' . wp_kses_post( $c['contenu'] ) . '</div>';
+		}
+		if ( $c['image'] ) {
+			$h .= '<p><img src="' . esc_url( $c['image'] ) . '" alt="" style="max-width:100%;height:auto"></p>';
+		}
+		if ( 'boolean' === $c['type'] ) {
+			$h .= '<p>Réponse : <b>' . ( 'true' === strtolower( (string) ( $c['bonnes'][0] ?? '' ) ) ? 'Vrai' : 'Faux' ) . '</b></p>';
+		} else {
+			$h .= '<ul class="lb-list">';
+			foreach ( (array) $c['bonnes'] as $b ) {
+				$h .= '<li>✓ ' . esc_html( wp_strip_all_tags( $b ) ) . '</li>';
+			}
+			foreach ( (array) $c['fausses'] as $b ) {
+				$h .= '<li class="lb-muted">✗ ' . esc_html( wp_strip_all_tags( $b ) ) . '</li>';
+			}
+			$h .= '</ul>';
+		}
+		if ( '' !== $c['explication'] ) {
+			$h .= '<p><i>' . esc_html( $c['explication'] ) . '</i></p>';
+		}
+		return $h . '<p class="lb-muted">Thème : ' . esc_html( $c['theme'] ) . '</p>';
+	}
+
+	private static function field( $name, $label, $value, $rows ) {
+		return '<p><label><b>' . esc_html( $label ) . '</b><br><textarea name="' . esc_attr( $name ) . '" rows="' . (int) $rows . '" class="large-text">' . esc_textarea( (string) $value ) . '</textarea></label></p>';
+	}
+
+	/* ---------- Actions ---------- */
+
+	public static function do_settings() {
+		LB_Admin::check( 'lb_trad_settings' );
+		$p = wp_unslash( $_POST );
+		update_option(
+			LB_Translate::OPT,
+			array(
+				'auto'   => empty( $p['auto'] ) ? 0 : 1,
+				'lot'    => max( 1, min( 20, (int) ( $p['lot'] ?? 8 ) ) ),
+				'modele' => sanitize_text_field( $p['modele'] ?? '' ),
+			),
+			false
+		);
+		delete_transient( 'lb_ai_ok' );
+		LB_Admin::back( 'lb-traductions', 'Réglages enregistrés.' );
+	}
+
+	public static function do_lot() {
+		LB_Admin::check( 'lb_trad_lot' );
+		list( $d, $e ) = LB_Translate::run( 25 );
+		LB_Admin::back( 'lb-traductions', $d . ' traduction(s) faite(s)' . ( $e ? ', ' . $e . ' en erreur' : '' ) . '.' );
+	}
+
+	public static function do_retry() {
+		LB_Admin::check( 'lb_trad_retry' );
+		$n = LB_Translate::retry_errors();
+		LB_Admin::back( 'lb-traductions', $n . ' traduction(s) remise(s) dans la file.' );
+	}
+
+	public static function do_save() {
+		LB_Admin::check( 'lb_trad_save' );
+		$p    = wp_unslash( $_POST );
+		$id   = (int) ( $p['id'] ?? 0 );
+		$lang = isset( self::langs()[ $p['langue'] ?? '' ] ) ? $p['langue'] : '';
+		$fr   = LB_Store::get( $id, 'fr' );
+		if ( ! $fr || ! $lang ) {
+			LB_Admin::back( 'lb-traductions', 'Question introuvable.' );
+		}
+		$lines  = function ( $v ) {
+			return array_values( array_filter( array_map( 'trim', explode( "\n", str_replace( "\r", '', (string) $v ) ) ), 'strlen' ) );
+		};
+		$bonnes  = 'boolean' === $fr['type'] ? $fr['bonnes'] : array_map( array( 'LB_Translate', 'clean' ), $lines( $p['bonnes'] ?? '' ) );
+		$fausses = array_map( array( 'LB_Translate', 'clean' ), $lines( $p['fausses'] ?? '' ) );
+		$titre   = sanitize_text_field( $p['titre'] ?? '' );
+		$back    = array( 'id' => $id );
+		if ( '' === $titre || ( 'boolean' !== $fr['type'] && count( $bonnes ) !== count( $fr['bonnes'] ) ) || count( $fausses ) !== count( $fr['fausses'] ) ) {
+			wp_safe_redirect( add_query_arg( array( 'page' => 'lb-traduction', 'id' => $id, 'lb_msg' => rawurlencode( 'Pas enregistré : il faut la question et le même nombre de réponses qu’en français.' ) ), admin_url( 'admin.php' ) ) . '#lb-' . $lang );
+			exit;
+		}
+		LB_Store::put(
+			array(
+				array(
+					'question_id' => $id,
+					'langue'      => $lang,
+					'type'        => $fr['type'],
+					'titre'       => $titre,
+					'contenu'     => wp_kses_post( $p['contenu'] ?? '' ),
+					'bonnes'      => $bonnes,
+					'fausses'     => $fausses,
+					'explication' => sanitize_textarea_field( $p['explication'] ?? '' ),
+					'theme'       => sanitize_text_field( $p['theme'] ?? '' ),
+					'image'       => $fr['image'],
+					'empreinte'   => $fr['empreinte'],
+					'etat'        => 'relue',
+				),
+			)
+		);
+		wp_safe_redirect( add_query_arg( array( 'page' => 'lb-traduction', 'id' => $id, 'lb_msg' => rawurlencode( strtoupper( $lang ) . ' enregistré et marqué comme relu.' ) ), admin_url( 'admin.php' ) ) . '#lb-' . $lang );
+		exit;
+	}
+
+	public static function do_redo() {
+		global $wpdb;
+		LB_Admin::check( 'lb_trad_redo' );
+		$p    = wp_unslash( $_POST );
+		$id   = (int) ( $p['id'] ?? 0 );
+		$lang = isset( self::langs()[ $p['langue'] ?? '' ] ) ? $p['langue'] : '';
+		$wpdb->delete( LB_Store::t(), array( 'question_id' => $id, 'langue' => $lang ) );
+		if ( LB_Translate::available() ) {
+			LB_Translate::batch( array( $id => array( $lang ) ), true );
+		}
+		wp_safe_redirect( add_query_arg( array( 'page' => 'lb-traduction', 'id' => $id, 'lb_msg' => rawurlencode( 'Traduction refaite.' ) ), admin_url( 'admin.php' ) ) . '#lb-' . $lang );
+		exit;
+	}
+}

@@ -1,9 +1,9 @@
-=== LogiBanque – banque de questions ===
+=== LogiQ – banque de questions ===
 Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,12 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.2.0 =
+* Nouveau nom : LogiQ (anciennement LogiBanque ; identifiant « logibanque » inchangé, aucune réinstallation).
+* LogiQ garde sa propre copie des questions (texte, réponses, explication, image) : les jeux ne lisent plus Sensei pendant une partie.
+* Comparaison avec Sensei une fois par semaine (nuit du samedi au dimanche, 2 h 30) et bouton « Comparer avec Sensei maintenant » : questions nouvelles ajoutées, modifiées recopiées, retirées enlevées. Plus de lien direct avec Sensei.
+* Questions et réponses en allemand et en italien, traduites par l'IA du site (AI Client de WordPress, fournisseur au choix, ex. AI Provider for Anthropic) : en arrière-plan ou « Traduire en continu » ; traduction jouable tout de suite et marquée « à relire » ; page de relecture et de correction ; titres des modules traduits.
+* Interface pour les jeux : lb_question( $id, $avec_reponse, $graine, $langue ), lb_langues(), lb_module_titre().
 = 1.1.0 =
 * Synchronisation automatique avec Sensei : à chaque enregistrement d'une question, une fois par jour et à la mise à jour. Les questions publiées qui manquent sont ajoutées (module lu dans la catégorie, une catégorie connue ou le cours du quiz ; charge proposée d'après la leçon ; mot-clé « nouvelle-sensei »), les questions mises à la corbeille ou effacées sont retirées (classement gardé et repris si elles sont restaurées), titres et catégories suivent Sensei, une question rangée dans la catégorie d'un autre module change de module.
 * Plus aucune question à la corbeille ou en brouillon n'est tirée.

@@ -201,6 +201,7 @@ class LB_Editor {
 		}
 		if ( 'publish' !== $post->post_status ) {
 			$wpdb->delete( LB_DB::t( 'questions' ), array( 'question_id' => (int) $post_id ) );
+			LB_Store::delete( array( (int) $post_id ) );
 			return;
 		}
 		$c   = (array) get_post_meta( $post_id, '_lb_class', true );
@@ -221,6 +222,8 @@ class LB_Editor {
 			),
 			true
 		);
+		LB_API::flush();
+		LB_Store::refresh_own( (int) $post_id ); // copie en français ; l'allemand et l'italien seront refaits
 		do_action( 'logibanque_question_updated', (int) $post_id );
 	}
 
@@ -237,5 +240,6 @@ class LB_Editor {
 		}
 		$wpdb->delete( LB_DB::t( 'questions' ), array( 'question_id' => (int) $post_id ) );
 		$wpdb->delete( LB_DB::t( 'motscles' ), array( 'question_id' => (int) $post_id ) );
+		LB_Store::delete( array( (int) $post_id ) );
 	}
 }

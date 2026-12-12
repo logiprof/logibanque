@@ -1,11 +1,13 @@
-# LogiBanque
+# LogiQ (anciennement LogiBanque)
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…). Une correction dans la banque est vue aussitôt par tous les jeux.
 
 ## Installation
 Téléversez `logibanque.zip` (Extensions › Ajouter › Téléverser), puis activez **LogiBanque**. À l'activation, la banque reprend le classement des questions de LogiTour et de LogiPoly s'ils sont installés ; sinon, elle lit les questions de Sensei. Les différences entre les deux jeux sont listées dans **LogiBanque › Écarts**.
 
-**Synchronisation avec Sensei.** La banque suit Sensei toute seule : à chaque enregistrement d'une question Sensei, une fois par jour et à chaque mise à jour de l'extension (bouton « Synchroniser avec Sensei maintenant » dans **Importer / exporter**). Questions publiées ajoutées, questions à la corbeille retirées (classement gardé pour une restauration), titres et catégories mis à jour. Le texte et les réponses sont toujours lus en direct dans Sensei. Les listes de `includes/exclusions.php` (numéros seulement) écartent des questions des jeux, une seule fois.
+**Copie et comparaison avec Sensei.** LogiQ garde sa propre copie des questions (table `wp_lb_contenus` : texte, réponses, explication, image, thème, en `fr`, `de` et `it`). Les jeux ne lisent jamais Sensei. Une fois par semaine (dimanche 2 h 30, heure du site) et avec le bouton « Comparer avec Sensei maintenant » (**Importer / exporter**), LogiQ compare sa copie aux questions publiées de Sensei (empreinte de chaque question) et reprend les différences : nouvelles ajoutées, modifiées recopiées (puis retraduites), retirées enlevées (classement gardé pour une restauration). Les listes de `includes/exclusions.php` (numéros seulement) écartent des questions des jeux, une seule fois.
+
+**Traductions.** L'allemand et l'italien sont traduits par l'IA du site (AI Client de WordPress 7.0, fournisseur réglé dans Réglages › Connecteurs, par exemple AI Provider for Anthropic), en arrière-plan toutes les 10 minutes ou avec « Traduire en continu » (**LogiQ › Traductions**). Une traduction automatique est jouable tout de suite (état « à relire ») ; corrigée ou validée, elle devient « relue ». Une question dont le français change est retraduite. `lb_question( $id, $avec_reponse, $graine, 'de' )` renvoie la question en allemand (clé `langue` : langue réellement servie, le français si la traduction manque ; `a_relire`). Filtre `logibanque_traduire` pour brancher un autre moteur.
 
 Mises à jour automatiques : dès que le numéro `Version:` de `logibanque.php` augmente sur la branche `main`, WordPress propose la mise à jour.
 

@@ -14,11 +14,14 @@ class LB_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		// Écrans des questions propres : menu LogiBanque ouvert.
+		// Écrans des questions propres : menu LogiQ ouvert.
 		add_filter(
 			'parent_file',
 			function ( $f ) {
 				$s = get_current_screen();
+				if ( 'lb-traduction' === ( $_GET['page'] ?? '' ) ) { // phpcs:ignore
+					return 'logibanque';
+				}
 				return $s && LB_Content::CPT === $s->post_type ? 'logibanque' : $f;
 			}
 		);
@@ -26,6 +29,9 @@ class LB_Admin {
 			'submenu_file',
 			function ( $f ) {
 				$s = get_current_screen();
+				if ( 'lb-traduction' === ( $_GET['page'] ?? '' ) ) { // phpcs:ignore
+					return 'lb-traductions';
+				}
 				if ( $s && LB_Content::CPT === $s->post_type ) {
 					return 'post' === $s->base && 'add' === $s->action ? 'post-new.php?post_type=' . LB_Content::CPT : 'edit.php?post_type=' . LB_Content::CPT;
 				}
@@ -40,13 +46,17 @@ class LB_Admin {
 	public static function menu() {
 		$icon = 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M4 2h9a2 2 0 0 1 2 2v1H6a2 2 0 0 0-2 2v9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm3 4h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm4.6 2.6c-1.5 0-2.4.8-2.5 2h1.6c.1-.5.4-.8.9-.8s.8.3.8.7c0 .4-.2.6-.8 1-.6.4-.9.8-.8 1.6v.4h1.5v-.3c0-.4.2-.6.8-1 .6-.4 1-.9 1-1.7 0-1.2-1-1.9-2.5-1.9zm-.1 6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z"/></svg>' ); // phpcs:ignore
 		$cap  = 'manage_options';
-		add_menu_page( 'LogiBanque', 'LogiBanque', $cap, 'logibanque', array( __CLASS__, 'page_questions' ), $icon, 57 );
+		add_menu_page( 'LogiQ', 'LogiQ', $cap, 'logibanque', array( __CLASS__, 'page_questions' ), $icon, 57 );
 		add_submenu_page( 'logibanque', 'Questions de la banque', 'Questions', $cap, 'logibanque', array( __CLASS__, 'page_questions' ) );
 		add_submenu_page( 'logibanque', 'Questions propres', 'Questions propres', $cap, 'edit.php?post_type=' . LB_Content::CPT );
 		add_submenu_page( 'logibanque', 'Nouvelle question', 'Nouvelle question', $cap, 'post-new.php?post_type=' . LB_Content::CPT );
 		add_submenu_page( 'logibanque', 'Modules', 'Modules', $cap, 'lb-modules', array( __CLASS__, 'page_modules' ) );
 		$n = self::ecarts_count();
 		add_submenu_page( 'logibanque', 'Écarts LogiTour / LogiPoly', 'Écarts' . ( $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '' ), $cap, 'lb-ecarts', array( __CLASS__, 'page_ecarts' ) );
+		$todo = LB_Store::counts();
+		$nr   = (int) ( $todo['de']['erreur'] ?? 0 ) + (int) ( $todo['it']['erreur'] ?? 0 );
+		add_submenu_page( 'logibanque', 'Traductions', 'Traductions' . ( $nr ? ' <span class="awaiting-mod" title="en erreur">' . number_format_i18n( $nr ) . '</span>' : '' ), $cap, 'lb-traductions', array( 'LB_Admin_Trad', 'page' ) );
+		add_submenu_page( 'options.php', 'Relire une traduction', 'Relire une traduction', $cap, 'lb-traduction', array( 'LB_Admin_Trad', 'page_one' ) );
 		add_submenu_page( 'logibanque', 'Statistiques', 'Statistiques', $cap, 'lb-stats', array( __CLASS__, 'page_stats' ) );
 		add_submenu_page( 'logibanque', 'Importer et exporter', 'Importer / exporter', $cap, 'lb-import', array( __CLASS__, 'page_import' ) );
 	}
@@ -63,19 +73,19 @@ class LB_Admin {
 		wp_enqueue_script( 'logibanque-admin', LB_URL . 'assets/admin.js', array(), LB_VERSION, true );
 	}
 
-	private static function check( $action ) {
+	public static function check( $action ) {
 		if ( ! lb_can_manage() ) {
-			wp_die( 'La banque de questions est réservée aux administrateurs.', 'LogiBanque', array( 'response' => 403 ) );
+			wp_die( 'La banque de questions est réservée aux administrateurs.', 'LogiQ', array( 'response' => 403 ) );
 		}
 		check_admin_referer( $action );
 	}
 
-	private static function back( $page, $msg, $args = array() ) {
+	public static function back( $page, $msg, $args = array() ) {
 		wp_safe_redirect( add_query_arg( array_merge( $args, array( 'page' => $page, 'lb_msg' => rawurlencode( $msg ) ) ), admin_url( 'admin.php' ) ) );
 		exit;
 	}
 
-	private static function header( $title, $sub = '' ) {
+	public static function header( $title, $sub = "" ) {
 		echo '<div class="wrap lb-wrap"><div class="lb-band"><img src="' . esc_url( LB_URL . 'assets/icone.svg' ) . '" alt="" width="44" height="44"><div><h1>' . esc_html( $title ) . '</h1>' . ( $sub ? '<p>' . esc_html( $sub ) . '</p>' : '' ) . '</div></div><hr class="wp-header-end">';
 		if ( ! empty( $_GET['lb_msg'] ) ) { // phpcs:ignore
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( wp_unslash( $_GET['lb_msg'] ) ) . '</p></div>'; // phpcs:ignore
@@ -87,7 +97,7 @@ class LB_Admin {
 		return true;
 	}
 
-	private static function select( $name, $options, $value, $extra = '' ) {
+	public static function select( $name, $options, $value, $extra = "" ) {
 		$h = '<select name="' . esc_attr( $name ) . '" ' . $extra . '>';
 		foreach ( $options as $k => $l ) {
 			$h .= '<option value="' . esc_attr( $k ) . '"' . selected( (string) $value, (string) $k, false ) . '>' . esc_html( $l ) . '</option>';
@@ -122,6 +132,7 @@ class LB_Admin {
 			'statut'  => sanitize_key( $g['statut'] ?? '' ),
 			'mot'     => mb_strtolower( sanitize_text_field( $g['mot'] ?? '' ) ),
 			'source'  => sanitize_key( $g['source'] ?? '' ),
+			'trad'    => sanitize_key( $g['trad'] ?? '' ),
 			'paged'   => max( 1, (int) ( $g['paged'] ?? 1 ) ),
 		);
 	}
@@ -160,6 +171,9 @@ class LB_Admin {
 		if ( $f['mot'] ) {
 			$where[] = $wpdb->prepare( 'q.question_id IN (SELECT question_id FROM ' . LB_DB::t( 'motscles' ) . ' WHERE mot = %s)', $f['mot'] ); // phpcs:ignore
 		}
+		if ( $f['trad'] ) {
+			$where[] = self::trad_where( $f['trad'] );
+		}
 		$w     = implode( ' AND ', $where );
 		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $tq q LEFT JOIN $tm m ON m.code = q.module WHERE $w" ); // phpcs:ignore
 		$pages = max( 1, (int) ceil( $count / self::PER_PAGE ) );
@@ -167,6 +181,7 @@ class LB_Admin {
 		$rows  = (array) $wpdb->get_results( "SELECT q.* FROM $tq q LEFT JOIN $tm m ON m.code = q.module WHERE $w ORDER BY q.module, q.charge, q.question_id LIMIT " . self::PER_PAGE . ' OFFSET ' . ( ( $f['paged'] - 1 ) * self::PER_PAGE ), ARRAY_A ); // phpcs:ignore
 		$ids   = array_map( 'intval', wp_list_pluck( $rows, 'question_id' ) );
 		$stats = LB_API::stats( $ids );
+		$trads = LB_Store::states( $ids );
 		$mots  = array();
 		if ( $ids ) {
 			foreach ( (array) $wpdb->get_results( 'SELECT question_id, mot FROM ' . LB_DB::t( 'motscles' ) . ' WHERE question_id IN (' . implode( ',', $ids ) . ') ORDER BY mot', ARRAY_A ) as $r ) { // phpcs:ignore
@@ -189,6 +204,7 @@ class LB_Admin {
 		echo self::select( 'statut', array( '' => 'Tous les statuts' ) + lb_statuts() + array( 'doublon' => 'Doublons' ), $f['statut'], 'aria-label="Statut"' ); // phpcs:ignore
 		echo self::select( 'source', array( '' => 'Sensei et propres', 'sensei' => 'Sensei', 'banque' => 'Questions propres' ), $f['source'], 'aria-label="Source"' ); // phpcs:ignore
 		echo '<input type="text" name="mot" value="' . esc_attr( $f['mot'] ) . '" placeholder="Mot-clé" aria-label="Mot-clé" list="lb-mots">';
+		echo self::select( 'trad', array( '' => 'Toutes les traductions', 'auto' => 'Traductions à relire', 'a_faire' => 'Traductions à faire', 'erreur' => 'Traductions en erreur', 'relue' => 'Traductions relues' ), $f['trad'], 'aria-label="Traductions"' ); // phpcs:ignore
 		echo '<button class="button">Filtrer</button> <a class="button-link" href="' . esc_url( admin_url( 'admin.php?page=logibanque' ) ) . '">Effacer</a></form>';
 		echo '<datalist id="lb-mots">';
 		foreach ( (array) $wpdb->get_col( 'SELECT DISTINCT mot FROM ' . LB_DB::t( 'motscles' ) . ' ORDER BY mot LIMIT 300' ) as $m ) { // phpcs:ignore
@@ -209,7 +225,7 @@ class LB_Admin {
 		echo self::select( 'bulk_action', array( '' => 'Choisir…', 'valide' => 'Statut : validée', 'propose' => 'Statut : proposée', 'a_revoir' => 'Statut : à revoir', 'exclu' => 'Statut : exclue', 'mot_add' => 'Ajouter le mot-clé…', 'mot_del' => 'Retirer le mot-clé…' ), '', 'id="lb-bulk-action" aria-label="Action groupée"' ); // phpcs:ignore
 		echo ' <input type="text" name="bulk_mot" id="lb-bulk-mot" placeholder="mot-clé" hidden aria-label="Mot-clé"> <button class="button" name="bulk" value="1">Appliquer</button>';
 		echo '<span class="lb-save-hint" id="lb-dirty" hidden>Modifications non enregistrées</span> <button class="button button-primary" name="save" value="1">Enregistrer les modifications</button></div>';
-		echo '<table class="widefat lb-table lb-q"><thead><tr><th class="lb-cb"></th><th>Question</th><th>Module</th><th>Domaine</th><th>Charge</th><th>Statut</th><th title="Demande un document de contexte">Ctx</th><th>Mots-clés</th><th>Jeux</th></tr></thead><tbody>';
+		echo '<table class="widefat lb-table lb-q"><thead><tr><th class="lb-cb"></th><th>Question</th><th>Module</th><th>Domaine</th><th>Charge</th><th>Statut</th><th title="Demande un document de contexte">Ctx</th><th>Mots-clés</th><th>DE · IT</th><th>Jeux</th></tr></thead><tbody>';
 		$charges = array( '0' => '—' );
 		foreach ( lb_charges() as $k => $c ) {
 			$charges[ $k ] = $k . ' · ' . $c['label'];
@@ -227,12 +243,39 @@ class LB_Admin {
 			echo '<td>' . self::select( "q[$id][statut]", lb_statuts(), $q['statut'], 'aria-label="Statut" class="lb-st lb-st-' . esc_attr( $q['statut'] ) . '"' ) . '</td>'; // phpcs:ignore
 			echo '<td><input type="hidden" name="q[' . $id . '][contexte]" value="0"><input type="checkbox" name="q[' . $id . '][contexte]" value="1"' . checked( (int) $q['contexte'], 1, false ) . ' aria-label="Contexte"></td>';
 			echo '<td><input type="text" name="q[' . $id . '][mots]" value="' . esc_attr( implode( ', ', $mots[ $id ] ?? array() ) ) . '" class="lb-mots-in" list="lb-mots" aria-label="Mots-clés"></td>';
+			echo '<td class="lb-tr">' . self::trad_badges( $id, $trads[ $id ] ?? array() ) . '</td>'; // phpcs:ignore
 			echo '<td class="lb-stat">' . ( $st ? (int) $st['vues'] . '×' . ( null !== $rate ? '<br><b class="' . ( $rate >= 85 ? 'lb-easy' : ( $rate <= 35 ? 'lb-hard' : '' ) ) . '">' . $rate . ' %</b>' : '' ) : '<span class="lb-muted">—</span>' ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
 		echo '<p><button class="button button-primary" name="save" value="1">Enregistrer les modifications</button></p></form>';
 		self::pagination( $f, $pages );
 		echo '</div>';
+	}
+
+	/** Condition SQL du filtre « traductions » (au moins une des deux langues dans cet état). */
+	private static function trad_where( $state ) {
+		$t  = LB_Store::t();
+		$up = "SELECT x.question_id FROM $t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte = x.empreinte WHERE x.langue IN ('de','it')";
+		switch ( $state ) {
+			case 'auto':
+			case 'relue':
+			case 'erreur':
+				return "q.question_id IN ($up AND x.etat = '$state')";
+			case 'a_faire':
+				return "q.question_id NOT IN (SELECT y.question_id FROM ($up AND x.etat IN ('auto','relue','erreur')) y GROUP BY y.question_id HAVING COUNT(*) >= 2)";
+		}
+		return '1=1';
+	}
+
+	/** Pastilles DE · IT d'une question, avec lien vers la page de relecture. */
+	public static function trad_badges( $id, $st ) {
+		$lab = array( 'a_faire' => array( '○', 'à faire' ), 'auto' => array( '●', 'à relire' ), 'relue' => array( '✓', 'relue' ), 'erreur' => array( '!', 'erreur' ) );
+		$out = '';
+		foreach ( LB_Store::LANGS as $l ) {
+			$s    = $st[ $l ] ?? 'a_faire';
+			$out .= '<span class="lb-tb lb-tb-' . esc_attr( $s ) . '" title="' . esc_attr( strtoupper( $l ) . ' : ' . $lab[ $s ][1] ) . '">' . strtoupper( $l ) . ' ' . $lab[ $s ][0] . '</span> ';
+		}
+		return '<a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . (int) $id ) ) . '" class="lb-tr-link">' . $out . '</a>';
 	}
 
 	private static function pagination( $f, $pages ) {
@@ -460,7 +503,7 @@ class LB_Admin {
 		$ts   = LB_DB::t( 'stats' );
 		$jeux = (array) $wpdb->get_results( "SELECT jeu, COUNT(DISTINCT question_id) q, SUM(vues) v, SUM(justes) j, SUM(faux) f FROM $ts GROUP BY jeu ORDER BY jeu", ARRAY_A ); // phpcs:ignore
 		if ( ! $jeux ) {
-			echo '<p>Aucun tirage enregistré pour l’instant. Les jeux branchés sur LogiBanque envoient leurs résultats ici.</p></div>';
+			echo '<p>Aucun tirage enregistré pour l’instant. Les jeux branchés sur LogiQ envoient leurs résultats ici.</p></div>';
 			return;
 		}
 		echo '<div class="lb-cards">';
@@ -528,9 +571,11 @@ class LB_Admin {
 		}
 		echo '</div>';
 
-		echo '<div class="lb-box"><h2>Synchronisation avec Sensei</h2><p>La banque suit Sensei toute seule : à chaque enregistrement d’une question, une fois par jour et à chaque mise à jour de LogiBanque. Les questions publiées qui manquent sont ajoutées (module lu dans la catégorie Sensei, charge proposée d’après la leçon), celles mises à la corbeille sont retirées (leur classement revient si elles sont restaurées), et une question rangée dans la catégorie d’un autre module change de module. Le texte, les réponses et les explications sont toujours lus en direct dans Sensei.</p>';
+		$next = wp_next_scheduled( LB_Sync::CRON );
+		echo '<div class="lb-box"><h2>Comparaison avec Sensei</h2><p>LogiQ garde sa propre copie des questions (texte, réponses, explications, image) : les jeux ne lisent jamais Sensei pendant une partie. Une fois par semaine, la nuit du samedi au dimanche (vers 2 h 30), LogiQ compare sa copie aux questions publiées de Sensei et reprend les différences : questions nouvelles ajoutées (module lu dans la catégorie Sensei, charge proposée d’après la leçon), questions modifiées recopiées en français puis retraduites, questions mises à la corbeille retirées (leur classement revient si elles sont restaurées), question rangée dans la catégorie d’un autre module déplacée.</p>';
+		echo '<p>Prochaine comparaison automatique : <b>' . ( $next ? esc_html( wp_date( 'l j F Y, H:i', $next ) ) : 'à programmer (ouvrez une page du site)' ) . '</b>.</p>';
 		echo self::sync_report(); // phpcs:ignore
-		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary">Synchroniser avec Sensei maintenant</button></form></div>'; // phpcs:ignore
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary">Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
 
 		echo '<div class="lb-box"><h2>Exporter</h2><p>Toute la banque en CSV (séparateur point-virgule, UTF-8) : classement, mots-clés et texte des questions. Pratique pour une sauvegarde ou un travail dans Excel.</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_csv' ), 'lb_export_csv' ) ) . '">Télécharger le CSV</a></div>';
 
@@ -539,34 +584,34 @@ class LB_Admin {
 
 		if ( array_filter( $avail ) ) {
 			echo '<div class="lb-box lb-danger"><h2>Refaire la fusion des jeux</h2><p>Remplace le classement de toutes les questions par celui des anciennes copies de LogiTour et de LogiPoly, et recalcule les écarts. Les questions propres, les mots-clés et les statistiques sont gardés. À n’utiliser que si la première fusion s’est mal passée.</p>';
-			echo '<details><summary class="button">Refaire la fusion…</summary><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_merge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_merge"><p><label><input type="checkbox" name="ok" value="1" required> Je comprends que les modifications faites dans LogiBanque sur les questions Sensei seront remplacées.</label></p><button class="button button-primary">Refaire la fusion</button></form></details></div>'; // phpcs:ignore
+			echo '<details><summary class="button">Refaire la fusion…</summary><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_merge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_merge"><p><label><input type="checkbox" name="ok" value="1" required> Je comprends que les modifications faites dans LogiQ sur les questions Sensei seront remplacées.</label></p><button class="button button-primary">Refaire la fusion</button></form></details></div>'; // phpcs:ignore
 		}
 		echo '</div>';
 	}
 
 	public static function do_import_sensei() {
 		self::check( 'lb_import_sensei' );
-		$r = LB_Sync::run();
-		self::back( 'lb-import', $r['arret'] ? $r['arret'] : 'Synchronisation faite : la banque suit Sensei.' );
+		$r = LB_Sync::run( 'manuelle' );
+		self::back( 'lb-import', $r['arret'] ? $r['arret'] : 'Comparaison faite : ' . (int) $r['ajoutees'] . ' ajoutée(s), ' . (int) $r['modifiees'] . ' modifiée(s), ' . (int) $r['retirees'] . ' retirée(s).' );
 	}
 
 	/** Dernière synchronisation, en clair. */
 	private static function sync_report() {
 		$r = (array) get_option( LB_Sync::REPORT, array() );
 		if ( empty( $r['date'] ) ) {
-			return '<p><i>Pas encore de synchronisation.</i></p>';
+			return '<p><i>Pas encore de comparaison.</i></p>';
 		}
 		$link = function ( $id ) {
 			return '<a href="' . esc_url( admin_url( 'post.php?post=' . (int) $id . '&action=edit' ) ) . '">' . (int) $id . '</a>';
 		};
-		$li  = array();
+		$li   = array();
 		$li[] = number_format_i18n( (int) $r['sensei'] ) . ' questions publiées dans Sensei';
-		$li[] = (int) $r['ajoutees'] . ' question(s) ajoutée(s)' . ( $r['ajoutees'] ? ' (statut « proposée », charge proposée : à vérifier dans « Questions » avec le mot-clé <code>nouvelle-sensei</code>)' : '' );
+		$li[] = (int) $r['ajoutees'] . ' question(s) ajoutée(s)' . ( $r['ajoutees'] ? ' (statut « proposée », charge proposée : à vérifier avec le mot-clé <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&mot=nouvelle-sensei' ) ) . '"><code>nouvelle-sensei</code></a>)' : '' );
+		$li[] = (int) ( $r['modifiees'] ?? 0 ) . ' question(s) modifiée(s) dans Sensei et recopiée(s)' . ( ! empty( $r['modif_ids'] ) ? ' : ' . implode( ', ', array_map( function ( $id ) { return '<a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . (int) $id ) ) . '">' . (int) $id . '</a>'; }, array_slice( $r['modif_ids'], 0, 40 ) ) ) . ( count( $r['modif_ids'] ) > 40 ? '…' : '' ) : '' );
 		if ( ! empty( $r['restaurees'] ) ) {
 			$li[] = (int) $r['restaurees'] . ' question(s) restaurée(s) avec leur ancien classement';
 		}
 		$li[] = (int) $r['retirees'] . ' question(s) retirée(s) (corbeille, brouillon ou effacée dans Sensei)';
-		$li[] = (int) $r['titres'] . ' titre(s) mis à jour';
 		if ( ! empty( $r['deplacees'] ) ) {
 			$li[] = count( $r['deplacees'] ) . ' question(s) changée(s) de module : ' . esc_html( implode( ' ; ', array_slice( $r['deplacees'], 0, 30 ) ) ) . ( count( $r['deplacees'] ) > 30 ? '…' : '' );
 		}
@@ -579,7 +624,8 @@ class LB_Admin {
 				$li[] = (int) $done[ $key ] . ' question(s) écartée(s) des jeux : ' . esc_html( $l['titre'] ?? $key ) . ' (statut « exclue », mot-clé <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&mot=' . rawurlencode( $l['mot'] ) ) ) . '"><code>' . esc_html( $l['mot'] ) . '</code></a>)';
 			}
 		}
-		$out = '<p><b>Dernière synchronisation : ' . esc_html( mysql2date( 'd.m.Y H:i', $r['date'] ) ) . '</b></p>';
+		$motif = array( 'hebdomadaire' => 'comparaison de la semaine', 'manuelle' => 'comparaison demandée' );
+		$out   = '<p><b>Dernière comparaison : ' . esc_html( mysql2date( 'd.m.Y H:i', $r['date'] ) ) . '</b> (' . esc_html( $motif[ $r['motif'] ?? '' ] ?? ( $r['motif'] ?? 'comparaison' ) ) . ')</p>';
 		if ( ! empty( $r['arret'] ) ) {
 			$out .= '<div class="notice notice-warning inline"><p>' . esc_html( $r['arret'] ) . '</p></div>';
 		}

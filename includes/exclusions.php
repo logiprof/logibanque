@@ -5,7 +5,7 @@
  *
  * - questions : numéros des questions Sensei.
  * - quiz      : numéro de quiz Sensei => module ; écarte les questions de ce quiz classées dans ce module.
- * - mot       : mot-clé ajouté, pour retrouver la liste dans LogiBanque › Questions (filtre « mot-clé »).
+ * - mot       : mot-clé ajouté, pour retrouver la liste dans LogiQ › Questions (filtre « mot-clé »).
  *
  * @package LogiBanque
  */

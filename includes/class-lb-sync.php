@@ -1,16 +1,17 @@
 <?php
 /**
- * Synchronisation avec Sensei : la banque suit toujours les questions publiées de Sensei.
+ * Comparaison avec Sensei : la banque garde sa propre copie des questions et la met à jour une fois par semaine.
  *
- * - Une question Sensei publiée qui manque est ajoutée (module lu dans sa catégorie, dans une catégorie déjà connue
- *   ou dans le cours de son quiz ; domaine du module ; charge la plus fréquente de sa leçon ou de son module).
- * - Une question mise à la corbeille, en brouillon ou effacée est retirée (son classement est gardé de côté
- *   et revient si elle est restaurée).
- * - Le titre et la catégorie suivent Sensei ; une question déplacée dans la catégorie d'un autre module change de module.
- * - Le texte, les réponses et les explications sont toujours lus en direct dans Sensei.
+ * LogiQ n'est pas branchée en direct sur Sensei : les jeux lisent seulement la copie de la banque.
+ * Une fois par semaine (dimanche vers 2 h 30, heure du site) et à la demande (bouton « Comparer avec Sensei
+ * maintenant »), la banque compare sa copie aux questions publiées de Sensei et reprend les différences :
  *
- * Elle se fait à chaque enregistrement d'une question Sensei, une fois par jour, à la mise à jour de l'extension
- * et avec le bouton « Synchroniser avec Sensei » (LogiBanque › Importer / exporter).
+ * - question publiée qui manque : ajoutée (module lu dans sa catégorie, dans une catégorie déjà connue ou dans
+ *   le cours de son quiz ; domaine du module ; charge la plus fréquente de sa leçon ou de son module) ;
+ * - question modifiée (titre, texte, réponses, explication, image, type) : nouvelle copie en français,
+ *   ses traductions allemande et italienne sont refaites ;
+ * - question mise à la corbeille, en brouillon ou effacée : retirée (classement gardé, repris si elle revient) ;
+ * - question rangée dans la catégorie d'un autre module : elle change de module.
  *
  * @package LogiBanque
  */
@@ -25,31 +26,43 @@ class LB_Sync {
 	const REPORT  = 'lb_sync_report';
 	const ARCHIVE = 'lb_retirees';
 	const LISTS   = 'lb_listes_appliquees';
-	const CRON    = 'lb_sync_daily';
+	const CRON    = 'lb_sync_weekly';
 	const VERSION = 'lb_sync_version';
 
 	public static function init() {
-		add_action( 'save_post_question', array( __CLASS__, 'on_save' ), 20, 2 );
-		add_action( 'set_object_terms', array( __CLASS__, 'on_terms' ), 20, 4 );
-		add_action( 'transition_post_status', array( __CLASS__, 'on_status' ), 20, 3 );
-		add_action( 'before_delete_post', array( __CLASS__, 'on_delete' ) );
-		add_action( self::CRON, array( __CLASS__, 'run' ) );
+		add_action( self::CRON, array( __CLASS__, 'cron' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_first_run' ) );
 	}
 
+	/** Dimanche suivant à 2 h 30 (heure du site), puis chaque semaine. */
 	public static function schedule() {
+		wp_clear_scheduled_hook( 'lb_sync_daily' ); // ancienne synchronisation quotidienne (1.1.0)
 		if ( ! wp_next_scheduled( self::CRON ) ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON );
+			wp_schedule_event( self::next_sunday(), 'weekly', self::CRON );
 		}
 	}
 
-	/** Après l'installation ou une mise à jour de l'extension : une synchronisation complète, puis les listes d'exclusion. */
+	public static function next_sunday() {
+		$tz  = wp_timezone();
+		$now = new DateTimeImmutable( 'now', $tz );
+		$at  = $now->modify( 'sunday this week' )->setTime( 2, 30 );
+		if ( $at <= $now ) {
+			$at = $at->modify( '+7 days' );
+		}
+		return $at->getTimestamp();
+	}
+
+	public static function cron() {
+		self::run( 'hebdomadaire' );
+	}
+
+	/** Après l'installation ou une mise à jour de l'extension : une comparaison complète (copie du contenu, listes d'exclusion). */
 	public static function maybe_first_run() {
 		if ( get_option( self::VERSION ) === LB_VERSION || ! LB_DB::ready() || get_transient( 'lb_sync_lock' ) ) {
 			return;
 		}
-		self::run();
+		self::run( 'mise à jour de LogiQ' );
 		update_option( self::VERSION, LB_VERSION, false );
 	}
 
@@ -57,21 +70,24 @@ class LB_Sync {
 		return post_type_exists( 'question' );
 	}
 
-	/* ---------- Synchronisation complète ---------- */
+	/* ---------- Comparaison complète ---------- */
 
 	/**
-	 * @return array Rapport (ajoutees, retirees, deplacees, titres, sans_module, exclues, date).
+	 * @param string $motif hebdomadaire, manuelle ou mise à jour.
+	 * @return array Rapport.
 	 */
-	public static function run() {
+	public static function run( $motif = 'manuelle' ) {
 		global $wpdb;
 		$report = array(
 			'date'        => current_time( 'mysql' ),
+			'motif'       => $motif,
 			'sensei'      => 0,
 			'ajoutees'    => 0,
+			'modifiees'   => 0,
+			'modif_ids'   => array(),
 			'retirees'    => 0,
 			'restaurees'  => 0,
 			'deplacees'   => array(),
-			'titres'      => 0,
 			'sans_module' => array(),
 			'exclues'     => 0,
 			'arret'       => '',
@@ -84,19 +100,17 @@ class LB_Sync {
 		if ( get_transient( 'lb_sync_lock' ) ) {
 			return (array) get_option( self::REPORT, $report );
 		}
-		set_transient( 'lb_sync_lock', 1, 10 * MINUTE_IN_SECONDS );
+		set_transient( 'lb_sync_lock', 1, 15 * MINUTE_IN_SECONDS );
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 300 ); // phpcs:ignore
+			@set_time_limit( 600 ); // phpcs:ignore
 		}
 
-		$tq    = LB_DB::t( 'questions' );
-		$live  = array();
-		foreach ( (array) $wpdb->get_results( "SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type = 'question' AND post_status = 'publish'", ARRAY_N ) as $r ) { // phpcs:ignore
-			$live[ (int) $r[0] ] = html_entity_decode( (string) $r[1], ENT_QUOTES, 'UTF-8' );
-		}
+		$tq   = LB_DB::t( 'questions' );
+		$live = array_map( 'intval', (array) $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'question' AND post_status = 'publish'" ) ); // phpcs:ignore
+		$live = array_flip( $live );
 		$report['sensei'] = count( $live );
 		$bank = array();
-		foreach ( (array) $wpdb->get_results( "SELECT question_id, module, titre, categorie FROM $tq WHERE source = 'sensei'", ARRAY_A ) as $r ) { // phpcs:ignore
+		foreach ( (array) $wpdb->get_results( "SELECT question_id, module, categorie FROM $tq WHERE source = 'sensei'", ARRAY_A ) as $r ) { // phpcs:ignore
 			$bank[ (int) $r['question_id'] ] = $r;
 		}
 
@@ -113,18 +127,13 @@ class LB_Sync {
 			$report['retirees'] = count( $gone );
 		}
 
-		// 2. Titre, catégorie et module des questions présentes.
+		// 2. Catégorie et module des questions présentes.
 		$cats = self::categories( array_keys( $live ) );
 		foreach ( array_intersect_key( $bank, $live ) as $id => $r ) {
-			$set = array();
-			if ( $live[ $id ] !== $r['titre'] ) {
-				$set['titre'] = $live[ $id ];
-				++$report['titres'];
-			}
+			$set                = array();
 			list( $code, $cat ) = self::code_in( $cats[ $id ] ?? array() );
 			$old                = self::code_in( array( (string) $r['categorie'] ) )[0];
 			if ( $code && $old && $code !== $old && $old === $r['module'] ) {
-				// Question rangée dans la catégorie d'un autre module : elle change de module.
 				$m              = self::module_or_create( $code );
 				$set['module']  = $code;
 				$set['domaine'] = $m['domaine'] ?? '';
@@ -139,25 +148,38 @@ class LB_Sync {
 				$wpdb->update( $tq, $set, array( 'question_id' => $id ) );
 			}
 		}
+		LB_API::flush();
 
-		// 3. Nouvelles dans Sensei.
+		// 3. Nouvelles dans Sensei (un numéro déjà pris par une question propre est ignoré).
 		$new = array_diff_key( $live, $bank );
-		// Une question propre ne peut pas avoir le même numéro qu'une question Sensei ; on ignore les numéros déjà pris.
 		if ( $new ) {
 			$taken = array_map( 'intval', (array) $wpdb->get_col( "SELECT question_id FROM $tq WHERE source = 'banque'" ) ); // phpcs:ignore
 			$new   = array_diff_key( $new, array_flip( $taken ) );
 		}
+		$added = array();
 		if ( $new ) {
-			list( $rows, $nomod, $restored ) = self::build_rows( array_keys( $new ), $cats, $live );
+			$titles = array();
+			foreach ( array_chunk( array_keys( $new ), 1000 ) as $chunk ) {
+				foreach ( (array) $wpdb->get_results( "SELECT ID, post_title FROM {$wpdb->posts} WHERE ID IN (" . implode( ',', $chunk ) . ')', ARRAY_N ) as $p ) { // phpcs:ignore
+					$titles[ (int) $p[0] ] = html_entity_decode( (string) $p[1], ENT_QUOTES, 'UTF-8' );
+				}
+			}
+			list( $rows, $nomod, $restored ) = self::build_rows( array_keys( $new ), $cats, $titles );
 			LB_DB::put_questions( $rows );
 			self::tag_new( $rows );
+			$added                 = array_flip( array_map( 'intval', wp_list_pluck( $rows, 'question_id' ) ) );
 			$report['ajoutees']    = count( $rows ) - $restored;
 			$report['restaurees']  = $restored;
 			$report['sans_module'] = $nomod;
-			self::apply_lists( wp_list_pluck( $rows, 'question_id' ) );
+			self::apply_lists( array_keys( $added ) );
 		}
 
-		// 4. Listes d'exclusion pas encore appliquées.
+		// 4. Contenu : copie en français de chaque question nouvelle ou modifiée dans Sensei.
+		list( $n, $ids ) = self::copy_contents( array_keys( array_intersect_key( $live, array_intersect_key( $bank, $live ) + $added ) ), $added );
+		$report['modifiees'] = $n;
+		$report['modif_ids'] = array_slice( $ids, 0, 300 );
+
+		// 5. Listes d'exclusion pas encore appliquées.
 		$report['exclues'] = self::apply_lists();
 
 		LB_Merge::fill_domaine2();
@@ -168,86 +190,59 @@ class LB_Sync {
 		return $report;
 	}
 
-	/* ---------- Une seule question (enregistrement dans Sensei) ---------- */
-
-	public static function on_save( $post_id, $post ) {
-		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || ! LB_DB::ready() ) {
-			return;
-		}
-		self::one( (int) $post_id );
-	}
-
-	public static function on_terms( $object_id, $terms, $tt_ids, $taxonomy ) {
-		if ( self::TAX === $taxonomy && 'question' === get_post_type( $object_id ) && LB_DB::ready() ) {
-			self::one( (int) $object_id );
-		}
-	}
-
-	public static function on_status( $new, $old, $post ) {
-		if ( 'question' === $post->post_type && $new !== $old && LB_DB::ready() ) {
-			self::one( (int) $post->ID );
-		}
-	}
-
-	public static function on_delete( $post_id ) {
-		if ( 'question' === get_post_type( $post_id ) && LB_DB::ready() ) {
-			self::archive( array( (int) $post_id ) );
-			LB_API::flush();
-		}
-	}
-
-	public static function one( $id ) {
+	/**
+	 * Copie le contenu français des questions dont la source a changé (ou pas encore copiées).
+	 *
+	 * @param array $ids   Questions Sensei de la banque.
+	 * @param array $added id => x des questions ajoutées pendant cette comparaison (pas comptées comme modifiées).
+	 * @return array( nombre de modifiées, ids modifiées )
+	 */
+	private static function copy_contents( $ids, $added = array() ) {
 		global $wpdb;
-		$post = get_post( $id );
-		if ( ! $post || 'question' !== $post->post_type ) {
-			return;
+		$ts   = LB_Store::t();
+		$tq   = LB_DB::t( 'questions' );
+		$have = array();
+		foreach ( (array) $wpdb->get_results( "SELECT question_id, empreinte FROM $ts WHERE langue = 'fr'", ARRAY_N ) as $r ) { // phpcs:ignore
+			$have[ (int) $r[0] ] = (string) $r[1];
 		}
-		$tq  = LB_DB::t( 'questions' );
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $tq WHERE question_id = %d", $id ), ARRAY_A ); // phpcs:ignore
-		if ( $row && 'banque' === $row['source'] ) {
-			return; // Numéro d'une question propre : ne jamais toucher.
+		$rows = array();
+		foreach ( (array) $wpdb->get_results( "SELECT * FROM $tq WHERE source = 'sensei'", ARRAY_A ) as $r ) { // phpcs:ignore
+			$rows[ (int) $r['question_id'] ] = $r;
 		}
-		if ( 'publish' !== $post->post_status ) {
-			if ( $row ) {
-				self::archive( array( $id ) );
-				LB_API::flush();
+		$changed = array();
+		foreach ( array_chunk( array_map( 'intval', $ids ), 400 ) as $chunk ) {
+			$put = array();
+			foreach ( LB_Store::read_source( $chunk ) as $id => $d ) {
+				$d['theme'] = LB_Store::theme_fr( $id, $rows[ $id ] ?? null );
+				$fp         = LB_Store::fingerprint( $d );
+				if ( ( $have[ $id ] ?? '' ) === $fp ) {
+					continue;
+				}
+				if ( isset( $have[ $id ] ) && ! isset( $added[ $id ] ) ) {
+					$changed[] = $id;
+				}
+				$put[] = array_merge( $d, array( 'question_id' => $id, 'langue' => 'fr', 'etat' => 'source', 'empreinte' => $fp ) );
+				if ( isset( $rows[ $id ] ) && $rows[ $id ]['titre'] !== $d['titre'] ) {
+					$wpdb->update( $tq, array( 'titre' => $d['titre'] ), array( 'question_id' => $id ) );
+				}
 			}
-			return;
-		}
-		$titre = html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' );
-		$cats  = self::categories( array( $id ) );
-		if ( ! $row ) {
-			list( $rows ) = self::build_rows( array( $id ), $cats, array( $id => $titre ) );
-			if ( $rows ) {
-				LB_DB::put_questions( $rows );
-				self::tag_new( $rows );
-				self::apply_lists( array( $id ) );
-				do_action( 'logibanque_question_updated', $id );
+			if ( $put ) {
+				LB_Store::put( $put );
 			}
-			LB_API::flush();
+		}
+		return array( count( $changed ), $changed );
+	}
+
+	/** Copie une seule question Sensei (quand un jeu en demande une pas encore copiée). */
+	public static function copy_one( $id ) {
+		$row = LB_API::row( $id );
+		$src = LB_Store::read_source( array( $id ) );
+		if ( ! isset( $src[ $id ] ) ) {
 			return;
 		}
-		$set = array();
-		if ( $titre !== $row['titre'] ) {
-			$set['titre'] = $titre;
-		}
-		list( $code, $cat ) = self::code_in( $cats[ $id ] ?? array() );
-		$old                = self::code_in( array( (string) $row['categorie'] ) )[0];
-		if ( $code && $old && $code !== $old && $old === $row['module'] ) {
-			$m              = self::module_or_create( $code );
-			$set['module']  = $code;
-			$set['domaine'] = $m['domaine'] ?? '';
-		}
-		$newcat = $cat ? $cat : ( $cats[ $id ][0] ?? '' );
-		if ( $newcat && $newcat !== $row['categorie'] ) {
-			$set['categorie'] = mb_substr( $newcat, 0, 190 );
-		}
-		if ( $set ) {
-			$set['maj'] = current_time( 'mysql', true );
-			$wpdb->update( $tq, $set, array( 'question_id' => $id ) );
-			LB_API::flush();
-			do_action( 'logibanque_question_updated', $id );
-		}
+		$d          = $src[ $id ];
+		$d['theme'] = LB_Store::theme_fr( $id, $row );
+		LB_Store::put( array( array_merge( $d, array( 'question_id' => (int) $id, 'langue' => 'fr', 'etat' => 'source', 'empreinte' => LB_Store::fingerprint( $d ) ) ) ) );
 	}
 
 	/* ---------- Outils ---------- */
@@ -417,6 +412,7 @@ class LB_Sync {
 			}
 			$wpdb->query( "DELETE FROM $tq WHERE source = 'sensei' AND question_id IN ($in)" ); // phpcs:ignore
 			$wpdb->query( 'DELETE FROM ' . LB_DB::t( 'ecarts' ) . " WHERE question_id IN ($in)" ); // phpcs:ignore
+			$wpdb->query( 'DELETE FROM ' . LB_Store::t() . " WHERE question_id IN ($in)" ); // phpcs:ignore
 		}
 		if ( count( $archive ) > 5000 ) {
 			$archive = array_slice( $archive, -5000, null, true );

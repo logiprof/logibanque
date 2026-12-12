@@ -120,7 +120,7 @@ class LB_Updater {
 			return $source;
 		}
 		if ( ! $wp_filesystem->exists( trailingslashit( $source ) . 'logibanque.php' ) ) {
-			return new WP_Error( 'logibanque_zip', 'Archive LogiBanque invalide : logibanque.php introuvable.' );
+			return new WP_Error( 'logibanque_zip', 'Archive LogiQ invalide : logibanque.php introuvable.' );
 		}
 		return $wp_filesystem->move( $source, $want, true ) ? $want : new WP_Error( 'logibanque_move', 'Impossible de renommer le dossier de mise à jour.' );
 	}
@@ -152,7 +152,7 @@ class LB_Updater {
 		}
 		$r = self::release();
 		return (object) array(
-			'name'          => 'LogiBanque',
+			'name'          => 'LogiQ',
 			'slug'          => 'logibanque',
 			'version'       => $r ? $r['version'] : LB_VERSION,
 			'author'        => 'LogiProf',

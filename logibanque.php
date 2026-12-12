@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       LogiBanque – banque de questions
+ * Plugin Name:       LogiQ – banque de questions
  * Plugin URI:        https://github.com/logiprof/LogiBanque
- * Description:       Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…) : classement des questions Sensei et questions propres, domaines, charges, mots-clés et statistiques communes.
- * Version:           1.1.0
+ * Description:       Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…), en français, allemand et italien : copie des questions Sensei comparée chaque semaine, questions propres, traductions par l’IA du site, domaines, charges, mots-clés et statistiques communes. Anciennement LogiBanque.
+ * Version:           1.2.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Carlos Fontes – LogiProf
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LB_VERSION', '1.1.0' );
+define( 'LB_VERSION', '1.2.0' );
 define( 'LB_FILE', __FILE__ );
 define( 'LB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LB_URL', plugin_dir_url( __FILE__ ) );
@@ -26,8 +26,11 @@ require_once LB_DIR . 'includes/class-lb-content.php';
 require_once LB_DIR . 'includes/class-lb-api.php';
 require_once LB_DIR . 'includes/class-lb-merge.php';
 require_once LB_DIR . 'includes/class-lb-sync.php';
+require_once LB_DIR . 'includes/class-lb-store.php';
+require_once LB_DIR . 'includes/class-lb-translate.php';
 require_once LB_DIR . 'includes/class-lb-editor.php';
 require_once LB_DIR . 'includes/class-lb-admin.php';
+require_once LB_DIR . 'includes/class-lb-admin-trad.php';
 require_once LB_DIR . 'includes/class-lb-updater.php';
 
 /* ------------------------------------------------------------------ *
@@ -112,9 +115,26 @@ function lb_matrix( $criteres = array() ) {
 	return LB_API::matrix( $criteres );
 }
 
-/** Contenu d'une question prêt pour une appli de jeu. */
-function lb_question( $id, $avec_reponse = false, $graine = 0 ) {
-	return LB_Content::payload( (int) $id, (bool) $avec_reponse, (int) $graine );
+/**
+ * Contenu d'une question prêt pour une appli de jeu, dans une langue (fr, de, it).
+ * Sans traduction à jour, la question est donnée en français : la clé « langue » dit laquelle est servie.
+ */
+function lb_question( $id, $avec_reponse = false, $graine = 0, $langue = 'fr' ) {
+	return LB_Content::payload( (int) $id, (bool) $avec_reponse, (int) $graine, (string) $langue );
+}
+
+/** Langues des questions : code => nom. */
+function lb_langues() {
+	return array(
+		'fr' => 'Français',
+		'de' => 'Deutsch',
+		'it' => 'Italiano',
+	);
+}
+
+/** Titre d'un module dans une langue (français si la traduction manque). */
+function lb_module_titre( $code, $langue = 'fr' ) {
+	return LB_API::module_title( (string) $code, (string) $langue );
 }
 
 /** Classement d'une question (ligne de la banque) ou null. */
@@ -142,13 +162,16 @@ register_deactivation_hook(
 	__FILE__,
 	function () {
 		wp_clear_scheduled_hook( LB_Sync::CRON );
+		wp_clear_scheduled_hook( LB_Translate::CRON );
 	}
 );
 
 add_action( 'plugins_loaded', array( 'LB_DB', 'maybe_upgrade' ) );
 LB_Editor::init();
 LB_Sync::init();
+LB_Translate::init();
 LB_Updater::init();
 if ( is_admin() ) {
 	LB_Admin::init();
+	LB_Admin_Trad::init();
 }

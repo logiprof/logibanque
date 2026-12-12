@@ -7,13 +7,15 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 wp_clear_scheduled_hook( 'lb_sync_daily' );
+wp_clear_scheduled_hook( 'lb_sync_weekly' );
+wp_clear_scheduled_hook( 'lb_traduire' );
 if ( defined( 'LOGIBANQUE_EFFACER_TOUT' ) && LOGIBANQUE_EFFACER_TOUT ) {
 	global $wpdb;
-	foreach ( array( 'modules', 'questions', 'motscles', 'stats', 'ecarts' ) as $t ) {
+	foreach ( array( 'modules', 'questions', 'motscles', 'stats', 'ecarts', 'contenus' ) as $t ) {
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . 'lb_' . $t ); // phpcs:ignore
 	}
 	delete_option( 'lb_db_version' );
-	foreach ( array( 'lb_merged', 'lb_sync_report', 'lb_retirees', 'lb_listes_appliquees', 'lb_sync_version' ) as $o ) {
+	foreach ( array( 'lb_merged', 'lb_sync_report', 'lb_retirees', 'lb_listes_appliquees', 'lb_sync_version', 'lb_trad', 'lb_trad_journal' ) as $o ) {
 		delete_option( $o );
 	}
 }
