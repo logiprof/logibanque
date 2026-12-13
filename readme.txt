@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,8 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.5.1 =
+* Traductions › « Traduire avec Claude » : modèle de fichier téléchargeable, à remplir ou rempli (cinq questions inventées de chaque type délicat), avec les consignes de l'export actuel.
 = 1.5.0 =
 * Traduire avec Claude (par fichiers), page Traductions : exporter les questions à traduire (à traduire, à relire ou toutes ; allemand, italien ; par module ; 25 à 200 questions par fichier, zip s'il y en a plusieurs). Chaque fichier JSON contient les consignes de traduction (allemand et italien de Suisse, réponses, HTML, textes à trous), le français et les champs à remplir ; « à relire » : la traduction actuelle est dans le fichier.
 * Importer les fichiers rendus (plusieurs .json ou un .zip ; texte autour du JSON accepté) : mêmes contrôles que pour l'IA du site (nombre de réponses, séparateurs « || »), question au français modifié depuis l'export laissée de côté, titres des modules repris. Marquées « à relire », ou « relues » si on le coche ; une traduction déjà relue n'est remplacée que par une traduction marquée relue. Compte rendu détaillé.

@@ -1,0 +1,220 @@
+{
+ "_note": "Questions inventées pour le modèle de traduction de LogiQ (numéros fictifs, aucun contenu de cours).",
+ "modules": [
+  {
+   "code": "M900",
+   "fr": "Exemple – Réception des marchandises",
+   "de": "Beispiel – Wareneingang",
+   "it": "Esempio – Ricevimento merci"
+  }
+ ],
+ "questions": [
+  {
+   "id": 900001,
+   "empreinte": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+   "type": "multiple-choice",
+   "module": "M900",
+   "fr": {
+    "titre": "Quelle est la fonction principale d'un bon de livraison ?",
+    "contenu": "<p>Un camion livre <strong>12 palettes</strong> à votre quai.</p>",
+    "bonnes": [
+     "Accompagner la marchandise et en indiquer le contenu"
+    ],
+    "fausses": [
+     "Remplacer la facture",
+     "Confirmer le paiement",
+     "Servir de document douanier pour tous les envois"
+    ],
+    "explication": "Le bon de livraison accompagne la marchandise ; il permet de contrôler la livraison à la réception.",
+    "theme": "Réception des marchandises"
+   },
+   "de": {
+    "titre": "Welche Hauptaufgabe hat ein Lieferschein?",
+    "contenu": "<p>Ein Lastwagen liefert <strong>12 Paletten</strong> an Ihre Rampe.</p>",
+    "bonnes": [
+     "Die Ware begleiten und ihren Inhalt angeben"
+    ],
+    "fausses": [
+     "Die Rechnung ersetzen",
+     "Die Zahlung bestätigen",
+     "Als Zolldokument für alle Sendungen dienen"
+    ],
+    "explication": "Der Lieferschein begleitet die Ware; mit ihm wird die Lieferung beim Wareneingang kontrolliert.",
+    "theme": "Wareneingang"
+   },
+   "it": {
+    "titre": "Qual è la funzione principale della bolla di consegna?",
+    "contenu": "<p>Un camion consegna <strong>12 palette</strong> alla Sua rampa.</p>",
+    "bonnes": [
+     "Accompagnare la merce e indicarne il contenuto"
+    ],
+    "fausses": [
+     "Sostituire la fattura",
+     "Confermare il pagamento",
+     "Servire da documento doganale per tutti gli invii"
+    ],
+    "explication": "La bolla di consegna accompagna la merce; permette di controllare la consegna al ricevimento.",
+    "theme": "Ricevimento merci"
+   }
+  },
+  {
+   "id": 900002,
+   "empreinte": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+   "type": "gap-fill",
+   "module": "M900",
+   "fr": {
+    "titre": "Complétez la phrase.",
+    "contenu": "",
+    "bonnes": [
+     "Les marchandises reçues sont contrôlées puis stockées dans l'||entrepôt|dépôt||de l'entreprise."
+    ],
+    "fausses": [],
+    "explication": "Après le contrôle à la réception, la marchandise est stockée.",
+    "theme": "Stockage"
+   },
+   "de": {
+    "titre": "Ergänzen Sie den Satz.",
+    "contenu": "",
+    "bonnes": [
+     "Die erhaltenen Waren werden kontrolliert und danach im||Lager|Depot||des Betriebs eingelagert."
+    ],
+    "fausses": [],
+    "explication": "Nach der Kontrolle beim Wareneingang wird die Ware eingelagert.",
+    "theme": "Lagerung"
+   },
+   "it": {
+    "titre": "Completi la frase.",
+    "contenu": "",
+    "bonnes": [
+     "Le merci ricevute vengono controllate e poi immagazzinate nel||magazzino|deposito||dell'azienda."
+    ],
+    "fausses": [],
+    "explication": "Dopo il controllo al ricevimento, la merce viene immagazzinata.",
+    "theme": "Stoccaggio"
+   }
+  },
+  {
+   "id": 900003,
+   "empreinte": "c3d4e5f60718293a4b5c6d7e8f90a1b2",
+   "type": "boolean",
+   "module": "M900",
+   "fr": {
+    "titre": "Un transpalette manuel permet de lever une palette jusqu'au 3e niveau d'un rayonnage.",
+    "contenu": "",
+    "bonnes": [],
+    "fausses": [],
+    "explication": "Faux : un transpalette manuel soulève la palette de quelques centimètres seulement, pour la déplacer.",
+    "theme": "Engins de manutention"
+   },
+   "de": {
+    "titre": "Mit einem Handhubwagen kann eine Palette bis auf die 3. Ebene eines Regals gehoben werden.",
+    "contenu": "",
+    "bonnes": [],
+    "fausses": [],
+    "explication": "Falsch: Ein Handhubwagen hebt die Palette nur wenige Zentimeter an, um sie zu verschieben.",
+    "theme": "Flurförderzeuge"
+   },
+   "it": {
+    "titre": "Un transpallet manuale permette di sollevare una paletta fino al 3° livello di una scaffalatura.",
+    "contenu": "",
+    "bonnes": [],
+    "fausses": [],
+    "explication": "Falso: un transpallet manuale solleva la paletta solo di pochi centimetri, per spostarla.",
+    "theme": "Mezzi di movimentazione"
+   }
+  },
+  {
+   "id": 900004,
+   "empreinte": "d4e5f60718293a4b5c6d7e8f90a1b2c3",
+   "type": "multiple-choice",
+   "module": "M900",
+   "fr": {
+    "titre": "Un entrepôt expédie 1'200 colis par jour, 5 jours par semaine. Combien de colis expédie-t-il par semaine ?",
+    "contenu": "",
+    "bonnes": [
+     "6'000 colis"
+    ],
+    "fausses": [
+     "1'200 colis",
+     "5'000 colis",
+     "7'200 colis"
+    ],
+    "explication": "1'200 × 5 = 6'000 colis.",
+    "theme": "Calcul professionnel"
+   },
+   "de": {
+    "titre": "Ein Lager versendet 1'200 Pakete pro Tag, 5 Tage pro Woche. Wie viele Pakete versendet es pro Woche?",
+    "contenu": "",
+    "bonnes": [
+     "6'000 Pakete"
+    ],
+    "fausses": [
+     "1'200 Pakete",
+     "5'000 Pakete",
+     "7'200 Pakete"
+    ],
+    "explication": "1'200 × 5 = 6'000 Pakete.",
+    "theme": "Fachrechnen"
+   },
+   "it": {
+    "titre": "Un magazzino spedisce 1'200 colli al giorno, 5 giorni alla settimana. Quanti colli spedisce alla settimana?",
+    "contenu": "",
+    "bonnes": [
+     "6'000 colli"
+    ],
+    "fausses": [
+     "1'200 colli",
+     "5'000 colli",
+     "7'200 colli"
+    ],
+    "explication": "1'200 × 5 = 6'000 colli.",
+    "theme": "Calcolo professionale"
+   }
+  },
+  {
+   "id": 900005,
+   "empreinte": "e5f60718293a4b5c6d7e8f90a1b2c3d4",
+   "type": "ordering",
+   "module": "M900",
+   "fr": {
+    "titre": "Mettez les étapes de la réception des marchandises dans l'ordre.",
+    "contenu": "",
+    "bonnes": [
+     "Contrôler les documents de livraison",
+     "Décharger la marchandise",
+     "Contrôler la quantité et l'état",
+     "Saisir l'entrée en stock"
+    ],
+    "fausses": [],
+    "explication": "",
+    "theme": "Réception des marchandises"
+   },
+   "de": {
+    "titre": "Bringen Sie die Schritte des Wareneingangs in die richtige Reihenfolge.",
+    "contenu": "",
+    "bonnes": [
+     "Lieferpapiere kontrollieren",
+     "Ware abladen",
+     "Menge und Zustand kontrollieren",
+     "Wareneingang im System erfassen"
+    ],
+    "fausses": [],
+    "explication": "",
+    "theme": "Wareneingang"
+   },
+   "it": {
+    "titre": "Metta in ordine le fasi del ricevimento merci.",
+    "contenu": "",
+    "bonnes": [
+     "Controllare i documenti di consegna",
+     "Scaricare la merce",
+     "Controllare quantità e stato",
+     "Registrare l'entrata in magazzino"
+    ],
+    "fausses": [],
+    "explication": "",
+    "theme": "Ricevimento merci"
+   }
+  }
+ ]
+}

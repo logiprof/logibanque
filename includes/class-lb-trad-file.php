@@ -24,6 +24,7 @@ class LB_Trad_File {
 	public static function init() {
 		add_action( 'admin_post_lb_trad_export', array( __CLASS__, 'do_export' ) );
 		add_action( 'admin_post_lb_trad_import', array( __CLASS__, 'do_import' ) );
+		add_action( 'admin_post_lb_trad_modele', array( __CLASS__, 'do_modele' ) );
 	}
 
 	/* ---------- Export ---------- */
@@ -204,6 +205,56 @@ class LB_Trad_File {
 		return $q;
 	}
 
+	/**
+	 * Modèle de fichier de traduction (questions inventées, numéros fictifs) :
+	 * « vide » = comme un export, à remplir ; « rempli » = ce que LogiQ attend à l'import.
+	 * Les consignes sont celles de l'export actuel.
+	 */
+	public static function do_modele() {
+		LB_Admin::check( 'lb_trad_modele' );
+		$rempli = 'rempli' === sanitize_key( wp_unslash( $_GET['type'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$data   = json_decode( (string) file_get_contents( LB_DIR . 'data/modele-traduction.json' ), true ); // phpcs:ignore
+		if ( ! is_array( $data ) ) {
+			LB_Admin::back( 'lb-traductions', 'Le modèle est introuvable dans l’extension.' );
+		}
+		$langs = array( 'de', 'it' );
+		$mods  = (array) $data['modules'];
+		$qs    = (array) $data['questions'];
+		if ( ! $rempli ) {
+			foreach ( $mods as &$m ) {
+				$m['de'] = '';
+				$m['it'] = '';
+			}
+			unset( $m );
+			foreach ( $qs as &$q ) {
+				foreach ( $langs as $l ) {
+					$q[ $l ] = array( 'titre' => '', 'contenu' => '', 'bonnes' => array(), 'fausses' => array(), 'explication' => '', 'theme' => '' );
+				}
+			}
+			unset( $q );
+		}
+		$doc = array(
+			'format'    => self::FORMAT,
+			'version'   => 1,
+			'site'      => 'modèle (questions inventées, numéros fictifs : à ne pas importer)',
+			'date'      => gmdate( 'c' ),
+			'fichier'   => '1/1',
+			'langues'   => $langs,
+			'relecture' => false,
+			'consignes' => self::consignes( $langs, false ),
+			'modules'   => $mods,
+			'questions' => $qs,
+		);
+		nocache_headers();
+		while ( ob_get_level() ) {
+			ob_end_clean();
+		}
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="logiq-traduction-modele-' . ( $rempli ? 'rempli' : 'a-remplir' ) . '.json"' );
+		echo wp_json_encode( $doc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ); // phpcs:ignore
+		exit;
+	}
+
 	/* ---------- Import ---------- */
 
 	public static function do_import() {
@@ -373,6 +424,8 @@ class LB_Trad_File {
 		echo '<p><label>Questions par fichier : <select name="taille"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label> <span class="description">50 convient bien pour une conversation avec Claude ; s’il y a plusieurs fichiers, vous recevez un zip.</span></p>';
 		echo '<p><label><input type="checkbox" name="jouables" value="1" checked> Seulement les questions que les jeux peuvent tirer (sans les exclues ni les doublons)</label></p>';
 		echo '<p><button class="button button-primary">Exporter les questions à traduire</button></p></form>';
+		$modele = wp_nonce_url( admin_url( 'admin-post.php?action=lb_trad_modele' ), 'lb_trad_modele' );
+		echo '<p class="lb-modele"><b>Modèle de fichier :</b> <a class="button button-small" href="' . esc_url( add_query_arg( 'type', 'vide', $modele ) ) . '">Télécharger le modèle à remplir</a> <a class="button button-small" href="' . esc_url( add_query_arg( 'type', 'rempli', $modele ) ) . '">Télécharger le modèle rempli</a><br><span class="description">Cinq questions inventées (QCM avec HTML, texte à trous, vrai ou faux, calcul, remise en ordre) : le modèle à remplir a la forme d’un export, le modèle rempli montre ce que LogiQ attend à l’import. Pour voir le format ou essayer Claude, pas pour importer (numéros fictifs).</span></p>';
 
 		echo '<form method="post" enctype="multipart/form-data" action="' . $post . '">' . wp_nonce_field( 'lb_trad_import', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_import">'; // phpcs:ignore
 		echo '<p><b>2. Importer des traductions</b></p>';
