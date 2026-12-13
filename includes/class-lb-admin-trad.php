@@ -36,7 +36,7 @@ class LB_Admin_Trad {
 		$post = esc_url( admin_url( 'admin-post.php' ) );
 
 		if ( ! $ok ) {
-			echo '<div class="notice notice-error inline"><p><b>Aucune IA n’est prête sur le site.</b> LogiQ traduit avec l’IA de WordPress : installez et activez un fournisseur (par exemple « AI Provider for Anthropic »), puis enregistrez sa clé dans <a href="' . esc_url( admin_url( 'options-general.php?page=connectors-wp-admin' ) ) . '">Réglages › Connecteurs</a>. En attendant, les jeux affichent les questions en français.</p></div>';
+			echo '<div class="notice notice-error inline"><p><b>Aucune IA n’est prête sur le site.</b> LogiQ traduit avec l’IA de WordPress : installez et activez un fournisseur (par exemple « AI Provider for Anthropic »), puis enregistrez sa clé dans <a href="' . esc_url( LB_Translate::connectors_url() ) . '">Réglages › Connecteurs</a>. En attendant, les jeux affichent les questions en français.</p></div>';
 		}
 		echo '<div class="lb-cards">';
 		echo '<div class="lb-card"><b>' . number_format_i18n( $c['fr'] ) . '</b><span>questions en français</span><span>copie de Sensei et questions propres</span></div>';

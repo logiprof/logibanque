@@ -23,6 +23,24 @@ class LB_Translate {
 	const OPT  = 'lb_trad';
 	const LOG  = 'lb_trad_journal';
 
+	/**
+	 * Adresse de la page « Réglages › Connecteurs » de WordPress, où se met la clé du fournisseur d'IA.
+	 * Son adresse change selon la version de WordPress : elle est lue dans le menu Réglages.
+	 */
+	public static function connectors_url() {
+		global $submenu;
+		foreach ( (array) ( $submenu['options-general.php'] ?? array() ) as $item ) {
+			$slug = (string) ( $item[2] ?? '' );
+			if ( false !== stripos( $slug, 'connectors' ) ) {
+				return false !== strpos( $slug, '.php' ) ? admin_url( $slug ) : admin_url( 'options-general.php?page=' . $slug );
+			}
+		}
+		if ( file_exists( ABSPATH . 'wp-admin/options-connectors.php' ) ) {
+			return admin_url( 'options-connectors.php' );
+		}
+		return admin_url( 'options-general.php' );
+	}
+
 	public static function init() {
 		add_filter( 'cron_schedules', array( __CLASS__, 'schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval
 		add_action( 'init', array( __CLASS__, 'schedule' ) );

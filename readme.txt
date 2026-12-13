@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,8 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.4.1 =
+* Correction : le lien « Réglages › Connecteurs » de la page Traductions menait à « La page demandée n’existe pas » avec les versions récentes de WordPress. L’adresse est maintenant lue dans le menu Réglages.
 = 1.4.0 =
 * Sauvegarde complète (Importer / exporter) : un fichier .zip avec toute la banque (questions, réponses, explications, traductions allemandes et italiennes avec leur état, modules, mots-clés, statistiques, questions propres, images). Avec ou sans les images.
 * Reprendre une sauvegarde sur un autre site, même sans Sensei : import en plusieurs étapes avec avancement (la page reste ouverte), images ajoutées à la médiathèque et adresses remplacées, questions propres recréées (modifiables), traductions gardées. Option « vider la banque avant ». Gros fichier : dépôt par FTP dans wp-content/uploads/logiq-import/.
