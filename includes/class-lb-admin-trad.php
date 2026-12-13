@@ -67,6 +67,8 @@ class LB_Admin_Trad {
 		echo '</div>';
 
 		// Réglages.
+		LB_Trad_File::box();
+
 		echo '<div class="lb-box"><h2>Réglages</h2><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_settings', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_settings">'; // phpcs:ignore
 		echo '<p><label><input type="checkbox" name="auto" value="1"' . checked( (int) $s['auto'], 1, false ) . '> Traduire automatiquement en arrière-plan</label></p>';
 		echo '<p><label>Questions par appel à l’IA <input type="number" name="lot" min="1" max="20" value="' . (int) $s['lot'] . '" class="small-text"></label></p>';

@@ -283,7 +283,7 @@ TXT;
 	}
 
 	/** Contrôle d'une traduction : texte vide ou erreur. */
-	private static function check( $f, $t ) {
+	public static function check( $f, $t ) {
 		if ( ! $t || '' === trim( (string) ( $t['titre'] ?? '' ) ) ) {
 			return 'traduction absente de la réponse';
 		}
