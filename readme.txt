@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,11 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.3.0 =
+* LogiQ fonctionne sans Sensei : si Sensei est désactivé ou supprimé, la banque et les jeux continuent avec la copie de LogiQ, et rien n'est retiré (la comparaison s'arrête et le dit).
+* Fréquence de la comparaison avec Sensei au choix (Importer / exporter) : chaque nuit, chaque semaine (par défaut), chaque mois ou jamais (bouton seulement).
+* Page Importer / exporter : état de Sensei (actif ou non) et nombre de questions copiées dans LogiQ.
+* Une question n'est écartée des jeux que si Sensei l'a encore à la corbeille ou en brouillon ; si Sensei n'a plus du tout la question, la copie de LogiQ est jouée. Nouvelles fonctions pour les jeux : lb_jouable_sql(), lb_sensei_present().
 = 1.2.0 =
 * Nouveau nom : LogiQ (anciennement LogiBanque ; identifiant « logibanque » inchangé, aucune réinstallation).
 * LogiQ garde sa propre copie des questions (texte, réponses, explication, image) : les jeux ne lisent plus Sensei pendant une partie.

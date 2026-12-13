@@ -3,7 +3,7 @@
  * Plugin Name:       LogiQ – banque de questions
  * Plugin URI:        https://github.com/logiprof/LogiBanque
  * Description:       Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…), en français, allemand et italien : copie des questions Sensei comparée chaque semaine, questions propres, traductions par l’IA du site, domaines, charges, mots-clés et statistiques communes. Anciennement LogiBanque.
- * Version:           1.2.0
+ * Version:           1.3.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Carlos Fontes – LogiProf
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LB_VERSION', '1.2.0' );
+define( 'LB_VERSION', '1.3.0' );
 define( 'LB_FILE', __FILE__ );
 define( 'LB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LB_URL', plugin_dir_url( __FILE__ ) );
@@ -121,6 +121,19 @@ function lb_matrix( $criteres = array() ) {
  */
 function lb_question( $id, $avec_reponse = false, $graine = 0, $langue = 'fr' ) {
 	return LB_Content::payload( (int) $id, (bool) $avec_reponse, (int) $graine, (string) $langue );
+}
+
+/**
+ * Condition SQL pour les jeux : question pas à la corbeille ni en brouillon (dans Sensei ou dans LogiQ).
+ * Une question dont Sensei n'a plus l'article reste jouable, la banque a sa propre copie.
+ */
+function lb_jouable_sql( $alias = 'q' ) {
+	return LB_API::jouable_sql( $alias );
+}
+
+/** Sensei est-il actif sur ce site ? (Sans lui, la banque continue avec sa propre copie.) */
+function lb_sensei_present() {
+	return LB_Sync::sensei_present();
 }
 
 /** Langues des questions : code => nom. */

@@ -1,10 +1,11 @@
 <?php
 /**
- * Comparaison avec Sensei : la banque garde sa propre copie des questions et la met à jour une fois par semaine.
+ * Comparaison avec Sensei : la banque garde sa propre copie des questions et la met à jour de temps en temps.
  *
  * LogiQ n'est pas branchée en direct sur Sensei : les jeux lisent seulement la copie de la banque.
- * Une fois par semaine (dimanche vers 2 h 30, heure du site) et à la demande (bouton « Comparer avec Sensei
- * maintenant »), la banque compare sa copie aux questions publiées de Sensei et reprend les différences :
+ * Sans Sensei (désactivé ou supprimé), la banque continue avec sa copie ; rien n'est retiré.
+ * Chaque nuit, chaque semaine (par défaut, dimanche vers 2 h 30), chaque mois ou jamais (réglage), et à la demande
+ * (bouton « Comparer avec Sensei maintenant »), la banque compare sa copie aux questions publiées de Sensei et reprend les différences :
  *
  * - question publiée qui manque : ajoutée (module lu dans sa catégorie, dans une catégorie déjà connue ou dans
  *   le cours de son quiz ; domaine du module ; charge la plus fréquente de sa leçon ou de son module) ;
@@ -29,18 +30,79 @@ class LB_Sync {
 	const CRON    = 'lb_sync_weekly';
 	const VERSION = 'lb_sync_version';
 
+	const FREQ    = 'lb_sync_frequence';
+	const ESSAI   = 'lb_sync_essai';
+
+	/** Fréquences possibles de la comparaison automatique : clé => libellé. */
+	public static function frequences() {
+		return array(
+			'jour'    => 'chaque nuit (vers 2 h 30)',
+			'semaine' => 'chaque semaine (nuit du samedi au dimanche, vers 2 h 30)',
+			'mois'    => 'chaque mois (premier dimanche du mois, vers 2 h 30)',
+			'jamais'  => 'jamais (seulement avec le bouton)',
+		);
+	}
+
+	public static function frequence() {
+		$f = (string) get_option( self::FREQ, 'semaine' );
+		return isset( self::frequences()[ $f ] ) ? $f : 'semaine';
+	}
+
 	public static function init() {
 		add_action( self::CRON, array( __CLASS__, 'cron' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_first_run' ) );
 	}
 
-	/** Dimanche suivant à 2 h 30 (heure du site), puis chaque semaine. */
+	/**
+	 * Une seule comparaison programmée à la fois, à la prochaine date de la fréquence choisie ;
+	 * la suivante est programmée après chaque comparaison automatique.
+	 */
 	public static function schedule() {
 		wp_clear_scheduled_hook( 'lb_sync_daily' ); // ancienne synchronisation quotidienne (1.1.0)
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			wp_schedule_event( self::next_sunday(), 'weekly', self::CRON );
+		$ev = function_exists( 'wp_get_scheduled_event' ) ? wp_get_scheduled_event( self::CRON ) : false;
+		if ( $ev && false !== $ev->schedule ) {
+			wp_clear_scheduled_hook( self::CRON ); // ancien rendez-vous répété de la 1.2.0
+			$ev = false;
 		}
+		if ( 'jamais' === self::frequence() ) {
+			if ( $ev ) {
+				wp_clear_scheduled_hook( self::CRON );
+			}
+			return;
+		}
+		if ( ! $ev ) {
+			wp_schedule_single_event( self::next_time(), self::CRON );
+		}
+	}
+
+	/** Change la fréquence et reprogramme la prochaine comparaison. */
+	public static function set_frequence( $f ) {
+		if ( ! isset( self::frequences()[ $f ] ) ) {
+			return;
+		}
+		update_option( self::FREQ, $f, false );
+		wp_clear_scheduled_hook( self::CRON );
+		self::schedule();
+	}
+
+	/** Prochaine date de comparaison pour la fréquence choisie (2 h 30, heure du site). */
+	public static function next_time( $f = null ) {
+		$f   = $f ? $f : self::frequence();
+		$now = new DateTimeImmutable( 'now', wp_timezone() );
+		if ( 'jour' === $f ) {
+			$at = $now->setTime( 2, 30 );
+			return ( $at <= $now ? $at->modify( '+1 day' ) : $at )->getTimestamp();
+		}
+		if ( 'mois' === $f ) {
+			foreach ( array( 'this', 'next' ) as $m ) {
+				$at = $now->modify( "first sunday of $m month" )->setTime( 2, 30 );
+				if ( $at > $now ) {
+					return $at->getTimestamp();
+				}
+			}
+		}
+		return self::next_sunday();
 	}
 
 	public static function next_sunday() {
@@ -54,7 +116,17 @@ class LB_Sync {
 	}
 
 	public static function cron() {
-		self::run( 'hebdomadaire' );
+		$f = self::frequence();
+		if ( 'jamais' !== $f ) {
+			self::run( array( 'jour' => 'quotidienne', 'semaine' => 'hebdomadaire', 'mois' => 'mensuelle' )[ $f ] );
+		}
+		wp_clear_scheduled_hook( self::CRON );
+		self::schedule();
+	}
+
+	/** Sensei est-il présent et actif sur ce site ? */
+	public static function sensei_present() {
+		return self::sensei();
 	}
 
 	/** Après l'installation ou une mise à jour de l'extension : une comparaison complète (copie du contenu, listes d'exclusion). */
@@ -93,10 +165,12 @@ class LB_Sync {
 			'arret'       => '',
 		);
 		if ( ! self::sensei() ) {
-			$report['arret'] = 'Sensei n’est pas actif : rien n’a été changé.';
-			update_option( self::REPORT, $report, false );
+			// Sans Sensei, la banque garde sa copie telle quelle ; le dernier vrai rapport est gardé.
+			$report['arret'] = 'Sensei n’est pas actif sur ce site : rien n’a été changé, LogiQ continue avec sa propre copie des questions.';
+			update_option( self::ESSAI, array( 'date' => $report['date'], 'motif' => $motif ), false );
 			return $report;
 		}
+		delete_option( self::ESSAI );
 		if ( get_transient( 'lb_sync_lock' ) ) {
 			return (array) get_option( self::REPORT, $report );
 		}

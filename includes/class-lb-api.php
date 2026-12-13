@@ -96,11 +96,23 @@ class LB_API {
 		return '(' . implode( ',', array_map( function ( $v ) use ( $wpdb ) { return $wpdb->prepare( '%s', $v ); }, $vals ) ) . ')';
 	}
 
+	/**
+	 * Condition SQL : la question n'est pas à la corbeille (ni en brouillon) dans Sensei ou dans l'éditeur de LogiQ.
+	 * Une question dont l'article n'existe plus (Sensei supprimé) reste jouable : la banque a sa propre copie.
+	 *
+	 * @param string $alias Alias de la table des questions.
+	 */
+	public static function jouable_sql( $alias = 'q' ) {
+		global $wpdb;
+		$a = preg_replace( '/[^a-z0-9_]/i', '', $alias );
+		return "NOT EXISTS (SELECT 1 FROM {$wpdb->posts} lbp WHERE lbp.ID = $a.question_id AND lbp.post_type IN ('question','" . LB_Content::CPT . "') AND lbp.post_status <> 'publish')";
+	}
+
 	/** Conditions SQL (alias q = questions) pour des critères, hors domaine et charge. */
 	private static function where( $c, $with_domaine = true ) {
 		global $wpdb;
 		// La banque ne contient que les questions présentes dans Sensei à la dernière comparaison (et les questions propres publiées).
-		$w   = array( "q.statut <> 'exclu'", 'q.doublon_de = 0' );
+		$w   = array( "q.statut <> 'exclu'", 'q.doublon_de = 0', self::jouable_sql( 'q' ) );
 		if ( empty( $c['contexte'] ) ) {
 			$w[] = 'q.contexte = 0';
 		}

@@ -38,7 +38,7 @@ class LB_Admin {
 				return $f;
 			}
 		);
-		foreach ( array( 'lb_save_questions', 'lb_bulk', 'lb_save_modules', 'lb_ecart', 'lb_ecarts_all', 'lb_apply_charges', 'lb_import_sensei', 'lb_import_csv', 'lb_export_csv', 'lb_merge' ) as $a ) {
+		foreach ( array( 'lb_save_questions', 'lb_bulk', 'lb_save_modules', 'lb_ecart', 'lb_ecarts_all', 'lb_apply_charges', 'lb_import_sensei', 'lb_sync_freq', 'lb_import_csv', 'lb_export_csv', 'lb_merge' ) as $a ) {
 			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( 'lb_', 'do_', $a ) ) );
 		}
 	}
@@ -571,11 +571,29 @@ class LB_Admin {
 		}
 		echo '</div>';
 
-		$next = wp_next_scheduled( LB_Sync::CRON );
-		echo '<div class="lb-box"><h2>Comparaison avec Sensei</h2><p>LogiQ garde sa propre copie des questions (texte, réponses, explications, image) : les jeux ne lisent jamais Sensei pendant une partie. Une fois par semaine, la nuit du samedi au dimanche (vers 2 h 30), LogiQ compare sa copie aux questions publiées de Sensei et reprend les différences : questions nouvelles ajoutées (module lu dans la catégorie Sensei, charge proposée d’après la leçon), questions modifiées recopiées en français puis retraduites, questions mises à la corbeille retirées (leur classement revient si elles sont restaurées), question rangée dans la catégorie d’un autre module déplacée.</p>';
-		echo '<p>Prochaine comparaison automatique : <b>' . ( $next ? esc_html( wp_date( 'l j F Y, H:i', $next ) ) : 'à programmer (ouvrez une page du site)' ) . '</b>.</p>';
+		$next    = wp_next_scheduled( LB_Sync::CRON );
+		$present = LB_Sync::sensei_present();
+		$copies  = LB_Store::counts();
+		$freq    = LB_Sync::frequence();
+		echo '<div class="lb-box"><h2>Comparaison avec Sensei</h2>';
+		echo '<p>LogiQ a sa propre base de données : une copie de chaque question (texte, réponses, explication, image, thème) et ses traductions, dans ses propres tables. Les jeux ne lisent jamais Sensei. Si Sensei est désactivé ou supprimé, la banque et les jeux continuent avec cette copie, et rien n’est retiré.</p>';
+		echo '<p class="lb-etat ' . ( $present ? 'ok' : 'absent' ) . '">' . ( $present
+			? '<b>Sensei est actif sur ce site.</b> '
+			: '<b>Sensei n’est pas actif sur ce site.</b> LogiQ travaille avec sa propre copie ; les comparaisons reprendront dès que Sensei sera de nouveau actif. ' )
+			. 'Copie de LogiQ : <b>' . number_format_i18n( (int) $copies['fr'] ) . '</b> question(s) sur ' . number_format_i18n( $tot ) . '.</p>';
+		echo '<p>Quand Sensei est là, LogiQ compare sa copie aux questions publiées de Sensei et reprend les différences : questions nouvelles ajoutées (module lu dans la catégorie Sensei, charge proposée d’après la leçon), questions modifiées recopiées en français puis retraduites, questions mises à la corbeille retirées (leur classement revient si elles sont restaurées), question rangée dans la catégorie d’un autre module déplacée. Si plus de 40 % des questions manquent d’un coup dans Sensei, rien n’est retiré par prudence.</p>';
+		echo '<form method="post" action="' . $post . '" class="lb-freq">' . wp_nonce_field( 'lb_sync_freq', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_sync_freq"><label for="lb-freq"><b>Comparaison automatique :</b></label> <select id="lb-freq" name="frequence">'; // phpcs:ignore
+		foreach ( LB_Sync::frequences() as $k => $label ) {
+			echo '<option value="' . esc_attr( $k ) . '"' . selected( $freq, $k, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select> <button class="button">Enregistrer</button></form>';
+		echo '<p>Prochaine comparaison automatique : <b>' . ( 'jamais' === $freq ? 'aucune (comparaison automatique arrêtée)' : ( $next ? esc_html( wp_date( 'l j F Y, H:i', $next ) ) : 'à programmer (ouvrez une page du site)' ) ) . '</b>.</p>';
+		$essai = (array) get_option( LB_Sync::ESSAI, array() );
+		if ( ! empty( $essai['date'] ) ) {
+			echo '<div class="notice notice-info inline"><p>Le ' . esc_html( mysql2date( 'd.m.Y à H:i', $essai['date'] ) ) . ', la comparaison n’a pas eu lieu : Sensei n’était pas actif. La banque n’a pas changé.</p></div>';
+		}
 		echo self::sync_report(); // phpcs:ignore
-		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary">Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary"' . ( $present ? '' : ' disabled' ) . '>Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
 
 		echo '<div class="lb-box"><h2>Exporter</h2><p>Toute la banque en CSV (séparateur point-virgule, UTF-8) : classement, mots-clés et texte des questions. Pratique pour une sauvegarde ou un travail dans Excel.</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_csv' ), 'lb_export_csv' ) ) . '">Télécharger le CSV</a></div>';
 
@@ -587,6 +605,14 @@ class LB_Admin {
 			echo '<details><summary class="button">Refaire la fusion…</summary><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_merge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_merge"><p><label><input type="checkbox" name="ok" value="1" required> Je comprends que les modifications faites dans LogiQ sur les questions Sensei seront remplacées.</label></p><button class="button button-primary">Refaire la fusion</button></form></details></div>'; // phpcs:ignore
 		}
 		echo '</div>';
+	}
+
+	public static function do_sync_freq() {
+		self::check( 'lb_sync_freq' );
+		$f = sanitize_key( wp_unslash( $_POST['frequence'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		LB_Sync::set_frequence( $f );
+		$labels = LB_Sync::frequences();
+		self::back( 'lb-import', 'Comparaison automatique avec Sensei : ' . ( $labels[ LB_Sync::frequence() ] ?? '' ) . '.' );
 	}
 
 	public static function do_import_sensei() {
@@ -624,7 +650,7 @@ class LB_Admin {
 				$li[] = (int) $done[ $key ] . ' question(s) écartée(s) des jeux : ' . esc_html( $l['titre'] ?? $key ) . ' (statut « exclue », mot-clé <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&mot=' . rawurlencode( $l['mot'] ) ) ) . '"><code>' . esc_html( $l['mot'] ) . '</code></a>)';
 			}
 		}
-		$motif = array( 'hebdomadaire' => 'comparaison de la semaine', 'manuelle' => 'comparaison demandée' );
+		$motif = array( 'quotidienne' => 'comparaison de la nuit', 'hebdomadaire' => 'comparaison de la semaine', 'mensuelle' => 'comparaison du mois', 'manuelle' => 'comparaison demandée' );
 		$out   = '<p><b>Dernière comparaison : ' . esc_html( mysql2date( 'd.m.Y H:i', $r['date'] ) ) . '</b> (' . esc_html( $motif[ $r['motif'] ?? '' ] ?? ( $r['motif'] ?? 'comparaison' ) ) . ')</p>';
 		if ( ! empty( $r['arret'] ) ) {
 			$out .= '<div class="notice notice-warning inline"><p>' . esc_html( $r['arret'] ) . '</p></div>';
