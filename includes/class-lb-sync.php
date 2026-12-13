@@ -31,6 +31,19 @@ class LB_Sync {
 	const VERSION = 'lb_sync_version';
 
 	const FREQ    = 'lb_sync_frequence';
+	const SOURCE  = 'lb_source';
+	const ORIGINE = 'lb_origine';
+
+	/** D'où vient la banque : « sensei » (Sensei de ce site, comparé de temps en temps) ou « fichier » (sauvegarde importée, aucun lien avec Sensei). */
+	public static function source() {
+		return 'fichier' === get_option( self::SOURCE, 'sensei' ) ? 'fichier' : 'sensei';
+	}
+
+	public static function set_source( $s ) {
+		update_option( self::SOURCE, 'fichier' === $s ? 'fichier' : 'sensei', false );
+		wp_clear_scheduled_hook( self::CRON );
+		self::schedule();
+	}
 	const ESSAI   = 'lb_sync_essai';
 
 	/** Fréquences possibles de la comparaison automatique : clé => libellé. */
@@ -65,7 +78,7 @@ class LB_Sync {
 			wp_clear_scheduled_hook( self::CRON ); // ancien rendez-vous répété de la 1.2.0
 			$ev = false;
 		}
-		if ( 'jamais' === self::frequence() ) {
+		if ( 'jamais' === self::frequence() || 'fichier' === self::source() ) {
 			if ( $ev ) {
 				wp_clear_scheduled_hook( self::CRON );
 			}
@@ -117,11 +130,37 @@ class LB_Sync {
 
 	public static function cron() {
 		$f = self::frequence();
-		if ( 'jamais' !== $f ) {
+		if ( 'jamais' !== $f && 'sensei' === self::source() ) {
 			self::run( array( 'jour' => 'quotidienne', 'semaine' => 'hebdomadaire', 'mois' => 'mensuelle' )[ $f ] );
 		}
 		wp_clear_scheduled_hook( self::CRON );
 		self::schedule();
+	}
+
+	/**
+	 * Passe la banque sur le Sensei de ce site : les questions Sensei venues d'une sauvegarde (autre site)
+	 * sont enlevées, puis toutes les questions publiées de ce Sensei sont reprises. Les questions propres restent.
+	 */
+	public static function switch_to_sensei( $replace ) {
+		global $wpdb;
+		if ( $replace ) {
+			$tq  = LB_DB::t( 'questions' );
+			$ids = array_map( 'intval', (array) $wpdb->get_col( "SELECT question_id FROM $tq WHERE source = 'sensei'" ) ); // phpcs:ignore
+			foreach ( array_chunk( $ids, 500 ) as $chunk ) {
+				$in = implode( ',', $chunk );
+				foreach ( array( 'motscles', 'stats', 'ecarts' ) as $t ) {
+					$wpdb->query( 'DELETE FROM ' . LB_DB::t( $t ) . " WHERE question_id IN ($in)" ); // phpcs:ignore
+				}
+				LB_Store::delete( $chunk );
+			}
+			$wpdb->query( "DELETE FROM $tq WHERE source = 'sensei'" ); // phpcs:ignore
+			delete_option( self::ARCHIVE );
+			delete_option( self::LISTS );
+			delete_option( self::ORIGINE );
+		}
+		self::set_source( 'sensei' );
+		LB_API::flush();
+		return self::run( 'manuelle' );
 	}
 
 	/** Sensei est-il présent et actif sur ce site ? */
@@ -132,6 +171,10 @@ class LB_Sync {
 	/** Après l'installation ou une mise à jour de l'extension : une comparaison complète (copie du contenu, listes d'exclusion). */
 	public static function maybe_first_run() {
 		if ( get_option( self::VERSION ) === LB_VERSION || ! LB_DB::ready() || get_transient( 'lb_sync_lock' ) ) {
+			return;
+		}
+		if ( 'fichier' === self::source() ) {
+			update_option( self::VERSION, LB_VERSION, false );
 			return;
 		}
 		self::run( 'mise à jour de LogiQ' );
@@ -164,6 +207,10 @@ class LB_Sync {
 			'exclues'     => 0,
 			'arret'       => '',
 		);
+		if ( 'fichier' === self::source() ) {
+			$report['arret'] = 'La banque vient d’une sauvegarde importée : pas de comparaison avec Sensei (voir « Source des questions »).';
+			return $report;
+		}
 		if ( ! self::sensei() ) {
 			// Sans Sensei, la banque garde sa copie telle quelle ; le dernier vrai rapport est gardé.
 			$report['arret'] = 'Sensei n’est pas actif sur ce site : rien n’a été changé, LogiQ continue avec sa propre copie des questions.';

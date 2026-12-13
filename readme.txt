@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,11 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.4.0 =
+* Sauvegarde complète (Importer / exporter) : un fichier .zip avec toute la banque (questions, réponses, explications, traductions allemandes et italiennes avec leur état, modules, mots-clés, statistiques, questions propres, images). Avec ou sans les images.
+* Reprendre une sauvegarde sur un autre site, même sans Sensei : import en plusieurs étapes avec avancement (la page reste ouverte), images ajoutées à la médiathèque et adresses remplacées, questions propres recréées (modifiables), traductions gardées. Option « vider la banque avant ». Gros fichier : dépôt par FTP dans wp-content/uploads/logiq-import/.
+* Source des questions au choix : « Sensei de ce site » (copie comparée de temps en temps) ou « Sauvegarde importée » (aucun lien avec Sensei). Une sauvegarde d'un autre site passe la source sur « Sauvegarde importée » ; revenir à Sensei peut remplacer les questions Sensei de la banque par celles du Sensei de ce site (les questions propres restent).
+* Banque vide : la page Importer / exporter propose les deux possibilités.
 = 1.3.0 =
 * LogiQ fonctionne sans Sensei : si Sensei est désactivé ou supprimé, la banque et les jeux continuent avec la copie de LogiQ, et rien n'est retiré (la comparaison s'arrête et le dit).
 * Fréquence de la comparaison avec Sensei au choix (Importer / exporter) : chaque nuit, chaque semaine (par défaut), chaque mois ou jamais (bouton seulement).

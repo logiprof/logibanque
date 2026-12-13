@@ -38,7 +38,7 @@ class LB_Admin {
 				return $f;
 			}
 		);
-		foreach ( array( 'lb_save_questions', 'lb_bulk', 'lb_save_modules', 'lb_ecart', 'lb_ecarts_all', 'lb_apply_charges', 'lb_import_sensei', 'lb_sync_freq', 'lb_import_csv', 'lb_export_csv', 'lb_merge' ) as $a ) {
+		foreach ( array( 'lb_save_questions', 'lb_bulk', 'lb_save_modules', 'lb_ecart', 'lb_ecarts_all', 'lb_apply_charges', 'lb_import_sensei', 'lb_sync_freq', 'lb_source', 'lb_import_csv', 'lb_export_csv', 'lb_merge' ) as $a ) {
 			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( 'lb_', 'do_', $a ) ) );
 		}
 	}
@@ -571,6 +571,22 @@ class LB_Admin {
 		}
 		echo '</div>';
 
+		$source  = LB_Sync::source();
+		$origine = (string) get_option( LB_Sync::ORIGINE, '' );
+		$sensei  = LB_Sync::sensei_present();
+		echo '<div class="lb-box" id="lb-source"><h2>Source des questions</h2>';
+		if ( ! $tot ) {
+			echo '<div class="notice notice-info inline"><p><b>La banque est vide.</b> Deux possibilités : reprendre une sauvegarde LogiQ d’un autre site (« Reprendre une sauvegarde LogiQ », plus bas), ou prendre les questions de Sensei s’il est installé sur ce site.</p></div>';
+		}
+		echo '<p>Actuellement : <b>' . ( 'fichier' === $source ? 'sauvegarde importée' . ( $origine ? ' (de ' . esc_html( $origine ) . ')' : '' ) . ', sans lien avec Sensei' : 'Sensei de ce site' . ( $sensei ? '' : ' (pas actif pour l’instant)' ) ) . '</b>.</p>';
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_source', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_source"><fieldset>'; // phpcs:ignore
+		echo '<p><label><input type="radio" name="source" value="sensei"' . checked( $source, 'sensei', false ) . ( $sensei ? '' : ' disabled' ) . '> <b>Sensei de ce site</b> : LogiQ copie les questions de Sensei et les compare de temps en temps (fréquence ci-dessous).' . ( $sensei ? '' : ' <i>Sensei n’est pas actif sur ce site.</i>' ) . '</label></p>';
+		echo '<p><label><input type="radio" name="source" value="fichier"' . checked( $source, 'fichier', false ) . '> <b>Sauvegarde importée</b> : LogiQ travaille avec les questions de la sauvegarde, sans jamais comparer avec Sensei.</label></p>';
+		if ( $sensei && ( 'fichier' === $source || $origine ) ) {
+			echo '<p class="lb-indent"><label><input type="checkbox" name="remplacer" value="1"' . ( $origine ? ' checked' : '' ) . '> En passant à Sensei, remplacer les questions Sensei de la banque par celles du Sensei de ce site (conseillé si la sauvegarde vient d’un autre site : les numéros ne correspondent pas). Les questions propres restent.</label></p>';
+		}
+		echo '</fieldset><button class="button">Enregistrer la source</button></form></div>';
+
 		$next    = wp_next_scheduled( LB_Sync::CRON );
 		$present = LB_Sync::sensei_present();
 		$copies  = LB_Store::counts();
@@ -593,7 +609,9 @@ class LB_Admin {
 			echo '<div class="notice notice-info inline"><p>Le ' . esc_html( mysql2date( 'd.m.Y à H:i', $essai['date'] ) ) . ', la comparaison n’a pas eu lieu : Sensei n’était pas actif. La banque n’a pas changé.</p></div>';
 		}
 		echo self::sync_report(); // phpcs:ignore
-		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary"' . ( $present ? '' : ' disabled' ) . '>Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary"' . ( $present && 'sensei' === $source ? '' : ' disabled' ) . '>Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
+
+		LB_Transfer::boxes();
 
 		echo '<div class="lb-box"><h2>Exporter</h2><p>Toute la banque en CSV (séparateur point-virgule, UTF-8) : classement, mots-clés et texte des questions. Pratique pour une sauvegarde ou un travail dans Excel.</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_csv' ), 'lb_export_csv' ) ) . '">Télécharger le CSV</a></div>';
 
@@ -605,6 +623,26 @@ class LB_Admin {
 			echo '<details><summary class="button">Refaire la fusion…</summary><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_merge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_merge"><p><label><input type="checkbox" name="ok" value="1" required> Je comprends que les modifications faites dans LogiQ sur les questions Sensei seront remplacées.</label></p><button class="button button-primary">Refaire la fusion</button></form></details></div>'; // phpcs:ignore
 		}
 		echo '</div>';
+	}
+
+	public static function do_source() {
+		self::check( 'lb_source' );
+		$s = sanitize_key( wp_unslash( $_POST['source'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( 'fichier' === $s ) {
+			LB_Sync::set_source( 'fichier' );
+			self::back( 'lb-import', 'Source des questions : sauvegarde importée. Plus de comparaison avec Sensei.' );
+		}
+		if ( 'sensei' !== $s ) {
+			self::back( 'lb-import', 'Choisissez une source.' );
+		}
+		if ( ! LB_Sync::sensei_present() ) {
+			self::back( 'lb-import', 'Sensei n’est pas actif sur ce site : la source ne peut pas être Sensei.' );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 600 ); // phpcs:ignore
+		}
+		$r = LB_Sync::switch_to_sensei( ! empty( $_POST['remplacer'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		self::back( 'lb-import', 'Source des questions : Sensei de ce site. ' . ( $r['arret'] ? $r['arret'] : 'Comparaison faite : ' . (int) $r['ajoutees'] . ' ajoutée(s), ' . (int) $r['modifiees'] . ' modifiée(s), ' . (int) $r['retirees'] . ' retirée(s).' ) );
 	}
 
 	public static function do_sync_freq() {

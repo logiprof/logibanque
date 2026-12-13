@@ -56,3 +56,7 @@
 .lb-etat{padding:8px 12px;border-left:4px solid #00a32a;background:#f0f6f0}
 .lb-etat.absent{border-left-color:#dba617;background:#fcf9e8}
 .lb-freq{margin:10px 0}
+
+/* 1.4.0 : source des questions, sauvegarde complète */
+.lb-indent{margin-left:24px}
+.lb-progress{padding:10px 12px;background:#f0f6fc;border-left:4px solid #2271b1;font-weight:600}
