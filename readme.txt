@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.5.1
+Stable tag: 1.6.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,9 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.6.0 =
+* Énoncés des exercices de maths : un titre Sensei fait seulement d'un numéro d'exercice (« M802 – Mathématiques – Ex2 », « Ex 3 », « Exercice n° 1 ») est remplacé dans la banque par l'énoncé complet du texte de la question (question, données du calcul, listes) ; tableaux et images restent affichés sous l'énoncé. Devant une vraie question (« Ex 3 : Combien… ? »), seul le numéro est enlevé. Appliqué à la copie depuis Sensei, une fois aux questions déjà copiées (même sans Sensei) et aux sauvegardes importées ; les traductions de ces questions sont refaites.
+* Importer / exporter : encadré « Énoncés des exercices » avec les exercices sans énoncé dans Sensei et les questions qui renvoient à un autre exercice (« exercice précédent »), à vérifier.
 = 1.5.1 =
 * Traductions › « Traduire avec Claude » : modèle de fichier téléchargeable, à remplir ou rempli (cinq questions inventées de chaque type délicat), avec les consignes de l'export actuel.
 = 1.5.0 =

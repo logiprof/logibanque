@@ -734,6 +734,7 @@ class LB_Transfer {
 				$job['notes'][] = 'La banque vient maintenant de cette sauvegarde : source des questions « Sauvegarde importée », sans comparaison avec Sensei.';
 			}
 		}
+		LB_Store::apply_statements(); // sauvegarde d'une version plus ancienne : énoncés des exercices
 		update_option( LB_Sync::VERSION, LB_VERSION, false ); // pas de comparaison complète juste après
 		LB_API::flush();
 		$report = array(

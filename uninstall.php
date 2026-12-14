@@ -15,7 +15,7 @@ if ( defined( 'LOGIBANQUE_EFFACER_TOUT' ) && LOGIBANQUE_EFFACER_TOUT ) {
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . 'lb_' . $t ); // phpcs:ignore
 	}
 	delete_option( 'lb_db_version' );
-	foreach ( array( 'lb_merged', 'lb_sync_report', 'lb_retirees', 'lb_listes_appliquees', 'lb_sync_version', 'lb_trad', 'lb_trad_journal', 'lb_sync_frequence', 'lb_sync_essai', 'lb_source', 'lb_origine', 'lb_import_job', 'lb_import_report', 'lb_reserve_id', 'lb_trad_import_report' ) as $o ) {
+	foreach ( array( 'lb_merged', 'lb_sync_report', 'lb_retirees', 'lb_listes_appliquees', 'lb_sync_version', 'lb_trad', 'lb_trad_journal', 'lb_sync_frequence', 'lb_sync_essai', 'lb_source', 'lb_origine', 'lb_import_job', 'lb_import_report', 'lb_reserve_id', 'lb_trad_import_report', 'lb_enonces', 'lb_enonces_report' ) as $o ) {
 		delete_option( $o );
 	}
 }

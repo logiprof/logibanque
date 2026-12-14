@@ -173,6 +173,11 @@ class LB_Sync {
 		if ( get_option( self::VERSION ) === LB_VERSION || ! LB_DB::ready() || get_transient( 'lb_sync_lock' ) ) {
 			return;
 		}
+		// Énoncés des exercices (1.6.0) : une fois, sur les copies déjà enregistrées, avec ou sans Sensei.
+		if ( (int) get_option( 'lb_enonces', 0 ) < 1 ) {
+			LB_Store::apply_statements();
+			update_option( 'lb_enonces', 1, false );
+		}
 		if ( 'fichier' === self::source() ) {
 			update_option( self::VERSION, LB_VERSION, false );
 			return;
@@ -307,6 +312,7 @@ class LB_Sync {
 		LB_API::flush();
 		delete_transient( 'lb_sync_lock' );
 		update_option( self::REPORT, $report, false );
+		LB_Store::statement_report();
 		do_action( 'logibanque_synced', $report );
 		return $report;
 	}

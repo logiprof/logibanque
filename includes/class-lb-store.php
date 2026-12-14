@@ -79,9 +79,95 @@ class LB_Store {
 				if ( '' === trim( wp_strip_all_tags( $out[ $id ]['contenu'] ) ) && false === strpos( $out[ $id ]['contenu'], '<img' ) ) {
 					$out[ $id ]['contenu'] = '';
 				}
+				// Titre « M802 – Mathématiques – Ex2 » : l'énoncé (question et données du calcul) devient le titre.
+				list( $out[ $id ]['titre'], $out[ $id ]['contenu'] ) = LB_Content::statement( $out[ $id ]['titre'], $out[ $id ]['contenu'] );
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Applique la règle des énoncés (LB_Content::statement) aux copies françaises déjà enregistrées :
+	 * titre, contenu et empreinte mis à jour (les traductions de ces questions sont à refaire), titre de la liste aussi.
+	 * Fait une fois à la mise à jour (option lb_enonces), aussi sans Sensei.
+	 *
+	 * @return array Nombres : enonce, prefixe.
+	 */
+	public static function apply_statements() {
+		global $wpdb;
+		$t    = self::t();
+		$tq   = LB_DB::t( 'questions' );
+		$done = array( 'enonce' => 0, 'prefixe' => 0 );
+		$last = 0;
+		while ( true ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $t WHERE langue = 'fr' AND question_id > %d ORDER BY question_id LIMIT 300", $last ), ARRAY_A ); // phpcs:ignore
+			if ( ! $rows ) {
+				break;
+			}
+			foreach ( $rows as $r ) {
+				$last = (int) $r['question_id'];
+				list( $titre, $contenu, $kind ) = LB_Content::statement( $r['titre'], $r['contenu'] );
+				if ( ! in_array( $kind, array( 'enonce', 'prefixe' ), true ) ) {
+					continue;
+				}
+				$d = array(
+					'type'        => $r['type'],
+					'titre'       => $titre,
+					'contenu'     => $contenu,
+					'bonnes'      => json_decode( (string) $r['bonnes'], true ),
+					'fausses'     => json_decode( (string) $r['fausses'], true ),
+					'explication' => $r['explication'],
+					'image'       => $r['image'],
+					'theme'       => $r['theme'],
+				);
+				$wpdb->update( $t, array( 'titre' => $titre, 'contenu' => $contenu, 'empreinte' => self::fingerprint( $d ) ), array( 'question_id' => $last, 'langue' => 'fr' ) );
+				$wpdb->update( $tq, array( 'titre' => $titre ), array( 'question_id' => $last ) );
+				++$done[ $kind ];
+			}
+		}
+		self::statement_report( $done );
+		return $done;
+	}
+
+	/**
+	 * Compte rendu des énoncés : titres encore réduits à un numéro d'exercice (pas d'énoncé dans Sensei)
+	 * et questions qui renvoient à un autre exercice. Gardé dans l'option lb_enonces_report.
+	 *
+	 * @param array|null $done Nombres de la dernière application (gardés sinon).
+	 */
+	public static function statement_report( $done = null ) {
+		global $wpdb;
+		$t      = self::t();
+		$tq     = LB_DB::t( 'questions' );
+		$old    = (array) get_option( 'lb_enonces_report', array() );
+		$sans   = array();
+		$renvoi = array();
+		$last   = 0;
+		while ( true ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT c.question_id, c.titre, c.contenu FROM $t c JOIN $tq q ON q.question_id = c.question_id WHERE c.langue = 'fr' AND q.statut <> 'exclu' AND q.doublon_de = 0 AND c.question_id > %d ORDER BY c.question_id LIMIT 500", $last ), ARRAY_A ); // phpcs:ignore
+			if ( ! $rows ) {
+				break;
+			}
+			foreach ( $rows as $r ) {
+				$last = (int) $r['question_id'];
+				if ( preg_match( LB_Content::EX_ONLY, (string) $r['titre'] ) ) {
+					$sans[] = $last;
+				} elseif ( LB_Content::refers_other_exercise( $r['titre'] . ' ' . $r['contenu'] ) ) {
+					$renvoi[] = $last;
+				}
+			}
+		}
+		update_option(
+			'lb_enonces_report',
+			array(
+				'date'    => current_time( 'mysql' ),
+				'enonce'  => (int) ( $done['enonce'] ?? $old['enonce'] ?? 0 ),
+				'prefixe' => (int) ( $done['prefixe'] ?? $old['prefixe'] ?? 0 ),
+				'sans'    => $sans,
+				'renvoi'  => $renvoi,
+			),
+			false
+		);
 	}
 
 	private static function as_list( $v ) {

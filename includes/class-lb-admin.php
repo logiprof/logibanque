@@ -611,6 +611,8 @@ class LB_Admin {
 		echo self::sync_report(); // phpcs:ignore
 		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_import_sensei', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_import_sensei"><button class="button button-primary"' . ( $present && 'sensei' === $source ? '' : ' disabled' ) . '>Comparer avec Sensei maintenant</button></form></div>'; // phpcs:ignore
 
+		self::statements_box();
+
 		LB_Transfer::boxes();
 
 		echo '<div class="lb-box"><h2>Exporter</h2><p>Toute la banque en CSV (séparateur point-virgule, UTF-8) : classement, mots-clés et texte des questions. Pratique pour une sauvegarde ou un travail dans Excel.</p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_csv' ), 'lb_export_csv' ) ) . '">Télécharger le CSV</a></div>';
@@ -621,6 +623,35 @@ class LB_Admin {
 		if ( array_filter( $avail ) ) {
 			echo '<div class="lb-box lb-danger"><h2>Refaire la fusion des jeux</h2><p>Remplace le classement de toutes les questions par celui des anciennes copies de LogiTour et de LogiPoly, et recalcule les écarts. Les questions propres, les mots-clés et les statistiques sont gardés. À n’utiliser que si la première fusion s’est mal passée.</p>';
 			echo '<details><summary class="button">Refaire la fusion…</summary><form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_merge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_merge"><p><label><input type="checkbox" name="ok" value="1" required> Je comprends que les modifications faites dans LogiQ sur les questions Sensei seront remplacées.</label></p><button class="button button-primary">Refaire la fusion</button></form></details></div>'; // phpcs:ignore
+		}
+		echo '</div>';
+	}
+
+	/** Encadré « Énoncés des exercices » : titres « M802 – Mathématiques – Ex2 » remplacés par l'énoncé. */
+	private static function statements_box() {
+		$r      = (array) get_option( 'lb_enonces_report', array() );
+		$sensei = LB_Sync::sensei_present();
+		$link   = function ( $id ) use ( $sensei ) {
+			$h = '<a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . (int) $id ) ) . '">' . (int) $id . '</a>';
+			if ( $sensei ) {
+				$h .= ' (<a href="' . esc_url( admin_url( 'post.php?post=' . (int) $id . '&action=edit' ) ) . '">Sensei</a>)';
+			}
+			return $h;
+		};
+		echo '<div class="lb-box" id="lb-enonces"><h2>Énoncés des exercices (maths)</h2>';
+		echo '<p>Dans Sensei, le titre d’un exercice n’est souvent qu’un numéro (« M802 – Mathématiques – Ex2 ») ; la question et les données du calcul sont dans le texte de la question. LogiQ remplace ce titre par l’<b>énoncé complet</b> (question, données, listes) ; les tableaux et images restent affichés sous l’énoncé. Si le titre contient une vraie question (« Ex 3 : Combien… ? »), seul le numéro est enlevé et le contexte reste affiché dessous. Les traductions de ces questions sont refaites.</p>';
+		if ( empty( $r['date'] ) ) {
+			echo '<p>Pas encore appliqué : ouvrez une page de l’administration (ou comparez avec Sensei).</p></div>';
+			return;
+		}
+		echo '<ul class="lb-list"><li>' . (int) $r['enonce'] . ' titre(s) « numéro d’exercice » remplacé(s) par l’énoncé</li><li>' . (int) $r['prefixe'] . ' numéro(s) d’exercice enlevé(s) devant une vraie question</li></ul>';
+		$sans = (array) ( $r['sans'] ?? array() );
+		if ( $sans ) {
+			echo '<div class="notice notice-warning inline"><p><b>' . count( $sans ) . ' exercice(s) sans énoncé dans Sensei</b> (le titre n’est qu’un numéro et le texte de la question est vide : impossible à résoudre ; à compléter dans Sensei ou à exclure) : ' . implode( ', ', array_map( $link, array_slice( $sans, 0, 80 ) ) ) . ( count( $sans ) > 80 ? '…' : '' ) . '</p></div>';
+		}
+		$renvoi = (array) ( $r['renvoi'] ?? array() );
+		if ( $renvoi ) {
+			echo '<div class="notice notice-info inline"><p><b>' . count( $renvoi ) . ' question(s) qui renvoient à un autre exercice</b> (« exercice précédent », « voir l’exercice 2 ») : dans un jeu, l’autre exercice n’est pas affiché. À vérifier : si les données manquent, complétez l’énoncé dans Sensei ou cochez « Ctx » (contexte requis) dans LogiQ › Questions pour ne plus la tirer : ' . implode( ', ', array_map( $link, array_slice( $renvoi, 0, 120 ) ) ) . ( count( $renvoi ) > 120 ? '…' : '' ) . '</p></div>';
 		}
 		echo '</div>';
 	}
