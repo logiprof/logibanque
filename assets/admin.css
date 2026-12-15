@@ -47,6 +47,7 @@
 .lb-tb-auto { background: #fcf0d6; color: #7a4d00; }
 .lb-tb-relue { background: #d7f0dd; color: #0a5a24; }
 .lb-tb-erreur { background: #fbe0de; color: #8a1f11; }
+.lb-tb-perime { background: #fbe0de; color: #8a1f11; }
 .lb-tr-grid { display: grid; grid-template-columns: repeat( auto-fit, minmax( 320px, 1fr ) ); gap: 16px; align-items: start; }
 .lb-tr-grid .lb-box { margin: 0; }
 .lb-tr-content { background: #f6f7f7; padding: 8px 12px; border-radius: 4px; }

@@ -55,7 +55,8 @@ class LB_Admin {
 		add_submenu_page( 'logibanque', 'Écarts LogiTour / LogiPoly', 'Écarts' . ( $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '' ), $cap, 'lb-ecarts', array( __CLASS__, 'page_ecarts' ) );
 		$todo = LB_Store::counts();
 		$nr   = (int) ( $todo['de']['erreur'] ?? 0 ) + (int) ( $todo['it']['erreur'] ?? 0 );
-		add_submenu_page( 'logibanque', 'Traductions', 'Traductions' . ( $nr ? ' <span class="awaiting-mod" title="en erreur">' . number_format_i18n( $nr ) . '</span>' : '' ), $cap, 'lb-traductions', array( 'LB_Admin_Trad', 'page' ) );
+		$np   = LB_Store::outdated_count();
+		add_submenu_page( 'logibanque', 'Traductions', 'Traductions' . ( $nr + $np ? ' <span class="awaiting-mod" title="' . esc_attr( trim( ( $nr ? $nr . ' en erreur ' : '' ) . ( $np ? $np . ' à retraduire (français modifié)' : '' ) ) ) . '">' . number_format_i18n( $nr + $np ) . '</span>' : '' ), $cap, 'lb-traductions', array( 'LB_Admin_Trad', 'page' ) );
 		add_submenu_page( 'options.php', 'Relire une traduction', 'Relire une traduction', $cap, 'lb-traduction', array( 'LB_Admin_Trad', 'page_one' ) );
 		add_submenu_page( 'logibanque', 'Statistiques', 'Statistiques', $cap, 'lb-stats', array( __CLASS__, 'page_stats' ) );
 		add_submenu_page( 'logibanque', 'Importer et exporter', 'Importer / exporter', $cap, 'lb-import', array( __CLASS__, 'page_import' ) );
@@ -93,6 +94,10 @@ class LB_Admin {
 		if ( ! lb_can_manage() ) {
 			echo '<div class="notice notice-error"><p>La banque de questions est réservée aux administrateurs.</p></div></div>';
 			return false;
+		}
+		$old = LB_Store::outdated_count();
+		if ( $old && 'perime' !== ( $_GET['etat'] ?? '' ) ) { // phpcs:ignore
+			echo '<div class="notice notice-warning"><p><b>' . sprintf( _n( '%s question modifiée en français :', '%s questions modifiées en français :', $old ), number_format_i18n( $old ) ) . '</b> la traduction en allemand et en italien doit aussi être refaite (en attendant, les jeux affichent ces questions en français). <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=perime' ) ) . '">Voir les questions à retraduire</a></p></div>';
 		}
 		return true;
 	}
@@ -702,11 +707,11 @@ class LB_Admin {
 		$li   = array();
 		$li[] = number_format_i18n( (int) $r['sensei'] ) . ' questions publiées dans Sensei';
 		$li[] = (int) $r['ajoutees'] . ' question(s) ajoutée(s)' . ( $r['ajoutees'] ? ' (statut « proposée », charge proposée : à vérifier avec le mot-clé <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&mot=nouvelle-sensei' ) ) . '"><code>nouvelle-sensei</code></a>)' : '' );
-		$li[] = (int) ( $r['modifiees'] ?? 0 ) . ' question(s) modifiée(s) dans Sensei et recopiée(s)' . ( ! empty( $r['modif_ids'] ) ? ' : ' . implode( ', ', array_map( function ( $id ) { return '<a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . (int) $id ) ) . '">' . (int) $id . '</a>'; }, array_slice( $r['modif_ids'], 0, 40 ) ) ) . ( count( $r['modif_ids'] ) > 40 ? '…' : '' ) : '' );
+		$li[] = (int) ( $r['modifiees'] ?? 0 ) . ' question(s) modifiée(s) dans Sensei et recopiée(s)' . ( ! empty( $r['modifiees'] ) ? ' (leur traduction en allemand et en italien est à refaire)' : '' ) . ( ! empty( $r['modif_ids'] ) ? ' : ' . implode( ', ', array_map( function ( $id ) { return '<a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . (int) $id ) ) . '">' . (int) $id . '</a>'; }, array_slice( $r['modif_ids'], 0, 40 ) ) ) . ( count( $r['modif_ids'] ) > 40 ? '…' : '' ) : '' );
 		if ( ! empty( $r['restaurees'] ) ) {
 			$li[] = (int) $r['restaurees'] . ' question(s) restaurée(s) avec leur ancien classement';
 		}
-		$li[] = (int) $r['retirees'] . ' question(s) retirée(s) (corbeille, brouillon ou effacée dans Sensei)';
+		$li[] = (int) $r['retirees'] . ' question(s) retirée(s) (corbeille, brouillon ou effacée dans Sensei ; aussi en allemand et en italien)';
 		if ( ! empty( $r['deplacees'] ) ) {
 			$li[] = count( $r['deplacees'] ) . ' question(s) changée(s) de module : ' . esc_html( implode( ' ; ', array_slice( $r['deplacees'], 0, 30 ) ) ) . ( count( $r['deplacees'] ) > 30 ? '…' : '' );
 		}

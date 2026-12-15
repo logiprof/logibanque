@@ -14,7 +14,7 @@ class LB_Admin_Trad {
 	const PER_PAGE = 40;
 
 	public static function init() {
-		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo', 'lb_fr_save' ) as $a ) {
+		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo', 'lb_fr_save', 'lb_fr_delete' ) as $a ) {
 			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( array( 'lb_trad_', 'lb_fr_' ), array( 'do_', 'do_fr_' ), $a ) ) );
 		}
 	}
@@ -45,7 +45,7 @@ class LB_Admin_Trad {
 			$done = $x['auto'] + $x['relue'];
 			$pct  = $c['fr'] ? floor( 100 * $done / $c['fr'] ) : 0;
 			echo '<div class="lb-card"><b>' . esc_html( $name ) . ' · ' . (int) $pct . ' %</b><span><progress max="' . (int) $c['fr'] . '" value="' . (int) $done . '" data-lang="' . esc_attr( $l ) . '"></progress></span>';
-			echo '<span><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=auto&langue=' . $l ) ) . '">' . number_format_i18n( $x['auto'] ) . ' à relire</a> · ' . number_format_i18n( $x['relue'] ) . ' relues · <span data-afaire="' . esc_attr( $l ) . '">' . number_format_i18n( $x['a_faire'] ) . '</span> à faire' . ( $x['erreur'] ? ' · <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=erreur&langue=' . $l ) ) . '" class="lb-hard">' . number_format_i18n( $x['erreur'] ) . ' en erreur</a>' : '' ) . '</span></div>';
+			echo '<span><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=auto&langue=' . $l ) ) . '">' . number_format_i18n( $x['auto'] ) . ' à relire</a> · ' . number_format_i18n( $x['relue'] ) . ' relues · <span data-afaire="' . esc_attr( $l ) . '">' . number_format_i18n( $x['a_faire'] ) . '</span> à faire' . ( $x['perime'] ? ' (dont <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=perime&langue=' . $l ) ) . '">' . number_format_i18n( $x['perime'] ) . ' français modifié(s)</a>)' : '' ) . ( $x['erreur'] ? ' · <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=erreur&langue=' . $l ) ) . '" class="lb-hard">' . number_format_i18n( $x['erreur'] ) . ' en erreur</a>' : '' ) . '</span></div>';
 		}
 		echo '</div>';
 
@@ -84,32 +84,33 @@ class LB_Admin_Trad {
 	private static function listing() {
 		global $wpdb;
 		$g     = wp_unslash( $_GET ); // phpcs:ignore
-		$etat  = in_array( $g['etat'] ?? '', array( 'auto', 'relue', 'erreur' ), true ) ? $g['etat'] : 'auto';
+		$etat  = in_array( $g['etat'] ?? '', array( 'auto', 'relue', 'erreur', 'perime' ), true ) ? $g['etat'] : 'auto';
 		$lang  = isset( self::langs()[ $g['langue'] ?? '' ] ) ? $g['langue'] : 'de';
 		$mod   = strtoupper( sanitize_text_field( $g['module'] ?? '' ) );
 		$paged = max( 1, (int) ( $g['paged'] ?? 1 ) );
 		$t     = LB_Store::t();
 		$tq    = LB_DB::t( 'questions' );
-		$w     = $wpdb->prepare( "x.langue = %s AND x.etat = %s", $lang, $etat ) . ( $mod ? $wpdb->prepare( ' AND q.module = %s', $mod ) : '' );
-		$from  = "$t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte = x.empreinte JOIN $tq q ON q.question_id = x.question_id";
+		$old   = 'perime' === $etat; // traduction faite d'après un ancien français
+		$w     = ( $old ? $wpdb->prepare( "x.langue = %s AND x.titre <> ''", $lang ) : $wpdb->prepare( 'x.langue = %s AND x.etat = %s', $lang, $etat ) ) . ( $mod ? $wpdb->prepare( ' AND q.module = %s', $mod ) : '' );
+		$from  = "$t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte " . ( $old ? '<>' : '=' ) . " x.empreinte JOIN $tq q ON q.question_id = x.question_id";
 		$n     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $from WHERE $w" ); // phpcs:ignore
 		$rows  = (array) $wpdb->get_results( "SELECT q.question_id, q.module, f.titre AS fr, x.titre AS tr, x.note FROM $from WHERE $w ORDER BY q.module, q.question_id LIMIT " . self::PER_PAGE . ' OFFSET ' . ( ( $paged - 1 ) * self::PER_PAGE ), ARRAY_A ); // phpcs:ignore
 
 		echo '<div class="lb-box"><h2>Liste</h2><form method="get" class="lb-filters"><input type="hidden" name="page" value="lb-traductions">';
 		echo LB_Admin::select( 'langue', self::langs(), $lang, 'aria-label="Langue"' ); // phpcs:ignore
-		echo LB_Admin::select( 'etat', array( 'auto' => 'À relire', 'relue' => 'Relues', 'erreur' => 'En erreur' ), $etat, 'aria-label="État"' ); // phpcs:ignore
+		echo LB_Admin::select( 'etat', array( 'auto' => 'À relire', 'relue' => 'Relues', 'erreur' => 'En erreur', 'perime' => 'Français modifié : à retraduire' ), $etat, 'aria-label="État"' ); // phpcs:ignore
 		$mo = array( '' => 'Tous les modules' );
 		foreach ( LB_API::all_modules() as $m ) {
 			$mo[ $m['code'] ] = $m['code'] . ' ' . $m['titre'];
 		}
 		echo LB_Admin::select( 'module', $mo, $mod, 'aria-label="Module"' ); // phpcs:ignore
 		echo '<button class="button">Afficher</button></form>';
-		echo '<p class="lb-count"><strong>' . number_format_i18n( $n ) . '</strong> traduction(s)</p>';
+		echo '<p class="lb-count"><strong>' . number_format_i18n( $n ) . '</strong> traduction(s)' . ( $old ? ' faite(s) d’après un ancien français : la question a été modifiée depuis, la traduction est à refaire (les jeux affichent ces questions en français en attendant). Pour les faire traduire par fichiers : exporter « Questions : à traduire ».' : '' ) . '</p>';
 		if ( $rows ) {
-			echo '<table class="widefat lb-table"><thead><tr><th>N°</th><th>Module</th><th>Français</th><th>' . esc_html( self::langs()[ $lang ] ) . '</th><th></th></tr></thead><tbody>';
+			echo '<table class="widefat lb-table"><thead><tr><th>N°</th><th>Module</th><th>Français</th><th>' . esc_html( self::langs()[ $lang ] ) . ( $old ? ' (ancienne traduction)' : '' ) . '</th><th></th></tr></thead><tbody>';
 			foreach ( $rows as $r ) {
 				$u = admin_url( 'admin.php?page=lb-traduction&id=' . (int) $r['question_id'] . '#lb-' . $lang );
-				echo '<tr><td>' . (int) $r['question_id'] . '</td><td>' . esc_html( $r['module'] ) . '</td><td>' . esc_html( $r['fr'] ) . '</td><td>' . ( 'erreur' === $etat ? '<span class="lb-hard">' . esc_html( $r['note'] ) . '</span>' : esc_html( $r['tr'] ) ) . '</td><td><a class="button" href="' . esc_url( $u ) . '">Relire</a></td></tr>';
+				echo '<tr><td>' . (int) $r['question_id'] . '</td><td>' . esc_html( $r['module'] ) . '</td><td>' . esc_html( $r['fr'] ) . '</td><td>' . ( 'erreur' === $etat ? '<span class="lb-hard">' . esc_html( $r['note'] ) . '</span>' : esc_html( $r['tr'] ) ) . '</td><td><a class="button" href="' . esc_url( $u ) . '">' . ( $old ? 'Retraduire' : 'Relire' ) . '</a></td></tr>';
 			}
 			echo '</tbody></table>';
 			$pages = (int) ceil( $n / self::PER_PAGE );
@@ -175,6 +176,7 @@ class LB_Admin_Trad {
 		echo '<section class="lb-box"><h2>Français <span class="lb-muted">(' . ( self::fr_editable( $id, $row ) ? 'banque de LogiQ' : 'copie de ' . ( 'banque' === $row['source'] ? 'la question propre' : 'Sensei' ) ) . ', ' . esc_html( mysql2date( 'd.m.Y', $fr['maj'] ) ) . ')</span></h2>' . self::view( $fr );
 		if ( self::fr_editable( $id, $row ) ) {
 			self::fr_form( $id, $fr, $post );
+			self::delete_form( $id, $post );
 		} elseif ( 'sensei' === $row['source'] ) {
 			echo '<p class="lb-muted">Le français se modifie dans Sensei : LogiQ reprend la modification à la prochaine comparaison.</p>';
 		}
@@ -182,9 +184,13 @@ class LB_Admin_Trad {
 		foreach ( self::langs() as $l => $name ) {
 			$tr  = $all[ $l ] ?? null;
 			$st  = LB_Store::state( $fr, $tr );
+			$old = LB_Store::outdated( $fr, $tr );
 			$lab = array( 'a_faire' => 'à faire', 'auto' => 'traduction automatique, à relire', 'relue' => 'relue', 'erreur' => 'erreur' );
-			$d   = ( $tr && in_array( $st, array( 'auto', 'relue' ), true ) ) ? $tr : null;
-			echo '<section class="lb-box" id="lb-' . esc_attr( $l ) . '"><h2>' . esc_html( $name ) . ' <span class="lb-tb lb-tb-' . esc_attr( $st ) . '">' . esc_html( $lab[ $st ] ) . '</span></h2>';
+			$d   = ( $tr && ( $old || in_array( $st, array( 'auto', 'relue' ), true ) ) ) ? $tr : null;
+			echo '<section class="lb-box" id="lb-' . esc_attr( $l ) . '"><h2>' . esc_html( $name ) . ' <span class="lb-tb lb-tb-' . esc_attr( $old ? 'perime' : $st ) . '">' . esc_html( $old ? 'à refaire : français modifié' : $lab[ $st ] ) . '</span></h2>';
+			if ( $old ) {
+				echo '<p class="lb-hard">La question a été modifiée en français après cette traduction : la traduction ci-dessous est l’ancienne, elle doit être refaite d’après le nouveau français. En attendant, les jeux affichent la question en français.</p>';
+			}
 			if ( 'erreur' === $st ) {
 				echo '<p class="lb-hard">' . esc_html( $tr['note'] ) . '</p>';
 			}
@@ -250,6 +256,33 @@ class LB_Admin_Trad {
 		echo '<p><button class="button button-primary">Enregistrer le français</button></p></form></details>';
 	}
 
+	/** Suppression d'une question de la banque autonome (toutes les langues). */
+	private static function delete_form( $id, $post ) {
+		echo '<details class="lb-fr-edit"><summary class="button-link lb-hard">Supprimer cette question</summary>';
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_fr_delete', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_fr_delete"><input type="hidden" name="id" value="' . (int) $id . '">'; // phpcs:ignore
+		echo '<p>La question est retirée de la banque et des jeux, en <b>français</b>, en <b>allemand</b> et en <b>italien</b> (avec son classement et ses mots-clés). Pour seulement l’écarter des jeux, mettez plutôt son statut sur « exclue » (page Questions).</p>';
+		echo '<p><label><input type="checkbox" name="confirme" value="1" required> Je confirme : supprimer la question ' . (int) $id . ' dans toutes les langues.</label></p>';
+		echo '<p><button class="button">Supprimer la question</button></p></form></details>';
+	}
+
+	public static function do_fr_delete() {
+		LB_Admin::check( 'lb_fr_delete' );
+		$p   = wp_unslash( $_POST );
+		$id  = (int) ( $p['id'] ?? 0 );
+		$row = LB_API::row( $id );
+		if ( ! $row || ! self::fr_editable( $id, $row ) ) {
+			LB_Admin::back( 'lb-traductions', 'Cette question ne se supprime pas ici.' );
+		}
+		if ( empty( $p['confirme'] ) ) {
+			wp_safe_redirect( add_query_arg( array( 'page' => 'lb-traduction', 'id' => $id, 'lb_msg' => rawurlencode( 'Pas supprimée : cochez la confirmation.' ) ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+		LB_Store::delete_questions( array( $id ) );
+		LB_API::flush();
+		do_action( 'logibanque_question_deleted', $id );
+		LB_Admin::back( 'logibanque', 'Question ' . $id . ' supprimée en français, en allemand et en italien.' );
+	}
+
 	public static function do_fr_save() {
 		global $wpdb;
 		LB_Admin::check( 'lb_fr_save' );
@@ -313,7 +346,13 @@ class LB_Admin_Trad {
 		$wpdb->update( LB_DB::t( 'questions' ), array( 'titre' => $titre ), array( 'question_id' => $id ) );
 		LB_API::flush();
 		do_action( 'logibanque_question_updated', $id );
-		$go( 'Français enregistré. Les traductions de cette question sont à refaire.' );
+		$had = false;
+		foreach ( array_keys( self::langs() ) as $l ) {
+			$x   = LB_Store::get( $id, $l );
+			$had = $had || ( $x && '' !== trim( (string) $x['titre'] ) );
+		}
+		$changed = LB_Store::fingerprint( $d ) !== $fr['empreinte'];
+		$go( ! $changed ? 'Français enregistré (rien n’a changé).' : ( $had ? 'Français enregistré. Attention : la traduction en allemand et en italien de cette question doit aussi être refaite (voir ci-dessous).' : 'Français enregistré. La question est à traduire en allemand et en italien.' ) );
 	}
 
 	private static function view( $c ) {

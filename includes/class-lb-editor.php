@@ -17,6 +17,7 @@ class LB_Editor {
 		add_action( 'save_post_' . LB_Content::CPT, array( __CLASS__, 'save' ), 10, 2 );
 		add_action( 'transition_post_status', array( __CLASS__, 'status' ), 10, 3 );
 		add_action( 'before_delete_post', array( __CLASS__, 'deleted' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
 		add_filter( 'enter_title_here', array( __CLASS__, 'title_hint' ), 10, 2 );
 		// La réponse juste sous le titre, avant le grand champ de texte (facultatif).
 		add_action(
@@ -223,7 +224,9 @@ class LB_Editor {
 			true
 		);
 		LB_API::flush();
-		LB_Store::refresh_own( (int) $post_id ); // copie en français ; l'allemand et l'italien seront refaits
+		if ( LB_Store::refresh_own( (int) $post_id ) ) { // copie en français ; l'allemand et l'italien sont à refaire
+			set_transient( 'lb_notice_' . get_current_user_id(), (int) $post_id, 5 * MINUTE_IN_SECONDS );
+		}
 		do_action( 'logibanque_question_updated', (int) $post_id );
 	}
 
@@ -231,6 +234,17 @@ class LB_Editor {
 		if ( LB_Content::CPT === $post->post_type && $new !== $old ) {
 			self::sync( $post->ID );
 		}
+	}
+
+	/** Après la modification d'une question propre déjà traduite : traductions à refaire. */
+	public static function notice() {
+		$k  = 'lb_notice_' . get_current_user_id();
+		$id = (int) get_transient( $k );
+		if ( ! $id || ! lb_can_manage() ) {
+			return;
+		}
+		delete_transient( $k );
+		echo '<div class="notice notice-warning is-dismissible"><p><b>Question modifiée en français :</b> la traduction en <b>allemand</b> et en <b>italien</b> doit aussi être refaite. <a href="' . esc_url( admin_url( 'admin.php?page=lb-traduction&id=' . $id ) ) . '">Voir les traductions de la question ' . (int) $id . '</a> · <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=perime' ) ) . '">toutes les questions à retraduire</a></p></div>';
 	}
 
 	public static function deleted( $post_id ) {

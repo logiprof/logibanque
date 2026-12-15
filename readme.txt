@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.7.0
+Stable tag: 1.7.1
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,9 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.7.1 =
+* Question modifiée en français : LogiQ le dit clairement. Avertissement en haut des pages LogiQ (« N questions modifiées en français : la traduction en allemand et en italien doit aussi être refaite »), après l'enregistrement d'une question propre ou du français dans « Texte et traductions », et dans le compte rendu de la comparaison avec Sensei. Nouvelle liste Traductions › « Français modifié : à retraduire » (avec l'ancienne traduction) ; compteur sur le menu Traductions et sur les cartes de langue. Dans « Texte et traductions », la langue porte « à refaire : français modifié » et l'ancienne traduction est proposée pour être corrigée. En attendant, les jeux affichent ces questions en français.
+* Supprimer une question dans « Texte et traductions » (banque qui ne suit pas Sensei : sauvegarde importée, édition autonome) : la question est retirée en français, en allemand et en italien, avec son classement, ses mots-clés et ses écarts. Une question propre supprimée, ou une question effacée dans Sensei, est aussi retirée dans toutes les langues (comme avant).
 = 1.7.0 =
 * Édition autonome : une sauvegarde LogiQ rangée dans le dossier banque/ de l'extension est importée toute seule à la première ouverture de l'administration si la banque du site est vide (sans reprendre Sensei ni les jeux à l'activation) ; sinon, encadré « Banque incluse » avec le bouton « Importer la banque incluse ». Pas de comparaison avec Sensei avant cet import. Les mises à jour de l'extension gardent la banque (elle est dans la base de données du site).
 * Modifier le français dans LogiQ (page « Texte et traductions ») quand la banque ne suit pas Sensei (sauvegarde importée, édition autonome) ou que Sensei n'a pas la question : question, texte complémentaire, réponses, explication, thème ; les traductions de la question sont alors à refaire.

@@ -219,10 +219,23 @@ class LB_Store {
 	}
 
 	/** Recopie le français d'une question propre (enregistrée dans LogiQ) : ses traductions seront refaites. */
+	/**
+	 * Recopie le français d'une question propre.
+	 *
+	 * @return bool Vrai si le français a changé alors qu'une traduction allemande ou italienne existait (à refaire).
+	 */
 	public static function refresh_own( $id ) {
 		$src = self::read_source( array( $id ) );
 		if ( ! isset( $src[ $id ] ) ) {
-			return;
+			return false;
+		}
+		$old = self::get( $id, 'fr' );
+		$had = false;
+		foreach ( self::LANGS as $l ) {
+			$x = self::get( $id, $l );
+			if ( $x && '' !== trim( (string) $x['titre'] ) ) {
+				$had = true;
+			}
 		}
 		$d               = $src[ $id ];
 		$d['theme']      = self::theme_fr( (int) $id );
@@ -231,6 +244,7 @@ class LB_Store {
 		$d['etat']       = 'source';
 		$d['empreinte']  = self::fingerprint( $d );
 		self::put( array( $d ) );
+		return $had && $old && $old['empreinte'] !== $d['empreinte'];
 	}
 
 	public static function delete( $ids ) {
@@ -336,9 +350,47 @@ class LB_Store {
 				$c[ $r['etat'] ] = (int) $r['n'];
 			}
 			$c['a_faire'] = max( 0, $fr - $c['auto'] - $c['relue'] - $c['erreur'] );
-			$out[ $l ]    = $c;
+			// Dont : traductions faites d'après un ancien français (question modifiée depuis), à refaire.
+			$c['perime'] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte <> x.empreinte JOIN $tq q ON q.question_id = x.question_id WHERE x.langue = '$l' AND x.titre <> ''" ); // phpcs:ignore
+			$out[ $l ]   = $c;
 		}
 		return $out;
+	}
+
+	/**
+	 * La traduction a-t-elle été faite d'après un ancien français ? (question modifiée en français depuis)
+	 */
+	public static function outdated( $fr, $tr ) {
+		return $fr && $tr && '' !== trim( (string) $tr['titre'] ) && $tr['empreinte'] !== $fr['empreinte'];
+	}
+
+	/** Nombre de questions dont le français a changé depuis leur traduction allemande ou italienne. */
+	public static function outdated_count() {
+		global $wpdb;
+		static $n = null;
+		if ( null === $n ) {
+			$t  = self::t();
+			$tq = LB_DB::t( 'questions' );
+			$n  = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT x.question_id) FROM $t x JOIN $t f ON f.question_id = x.question_id AND f.langue = 'fr' AND f.empreinte <> x.empreinte JOIN $tq q ON q.question_id = x.question_id WHERE x.langue IN ('de','it') AND x.titre <> ''" ); // phpcs:ignore
+		}
+		return $n;
+	}
+
+	/**
+	 * Supprime des questions de la banque dans toutes les langues : texte français, allemand et italien,
+	 * classement, mots-clés et écarts signalés (les statistiques sont gardées).
+	 */
+	public static function delete_questions( $ids ) {
+		global $wpdb;
+		$ids = array_filter( array_map( 'intval', (array) $ids ) );
+		if ( ! $ids ) {
+			return;
+		}
+		$in = implode( ',', $ids );
+		foreach ( array( 'questions', 'motscles', 'ecarts' ) as $tb ) {
+			$wpdb->query( 'DELETE FROM ' . LB_DB::t( $tb ) . " WHERE question_id IN ($in)" ); // phpcs:ignore
+		}
+		self::delete( $ids );
 	}
 
 	/* ---------- Thème ---------- */
