@@ -1,2 +1,4 @@
 *.zip
 .DS_Store
+# Banque de questions (matériel de cours) : jamais dans le dépôt public
+banque/

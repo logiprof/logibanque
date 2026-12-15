@@ -14,8 +14,8 @@ class LB_Admin_Trad {
 	const PER_PAGE = 40;
 
 	public static function init() {
-		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo' ) as $a ) {
-			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( 'lb_trad_', 'do_', $a ) ) );
+		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo', 'lb_fr_save' ) as $a ) {
+			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( array( 'lb_trad_', 'lb_fr_' ), array( 'do_', 'do_fr_' ), $a ) ) );
 		}
 	}
 
@@ -159,7 +159,7 @@ class LB_Admin_Trad {
 	public static function page_one() {
 		$id  = (int) ( $_GET['id'] ?? 0 ); // phpcs:ignore
 		$row = LB_API::row( $id );
-		if ( ! LB_Admin::header( 'Relire une traduction', $row ? 'Question n° ' . $id . ' · ' . $row['module'] : '' ) ) {
+		if ( ! LB_Admin::header( 'Texte et traductions', $row ? 'Question n° ' . $id . ' · ' . $row['module'] : '' ) ) {
 			return;
 		}
 		$all = LB_Store::all( $id );
@@ -172,7 +172,13 @@ class LB_Admin_Trad {
 		$link = get_edit_post_link( $id );
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions' ) ) . '">← Traductions</a> · <a href="' . esc_url( admin_url( 'admin.php?page=logibanque&s=' . $id ) ) . '">Classement de la question</a>' . ( $link ? ' · <a href="' . esc_url( $link ) . '">' . ( 'banque' === $row['source'] ? 'Modifier le français' : 'Ouvrir dans Sensei' ) . '</a>' : '' ) . '</p>';
 		echo '<div class="lb-tr-grid">';
-		echo '<section class="lb-box"><h2>Français <span class="lb-muted">(copie de ' . ( 'banque' === $row['source'] ? 'la question propre' : 'Sensei' ) . ' du ' . esc_html( mysql2date( 'd.m.Y', $fr['maj'] ) ) . ')</span></h2>' . self::view( $fr ) . '</section>';
+		echo '<section class="lb-box"><h2>Français <span class="lb-muted">(' . ( self::fr_editable( $id, $row ) ? 'banque de LogiQ' : 'copie de ' . ( 'banque' === $row['source'] ? 'la question propre' : 'Sensei' ) ) . ', ' . esc_html( mysql2date( 'd.m.Y', $fr['maj'] ) ) . ')</span></h2>' . self::view( $fr );
+		if ( self::fr_editable( $id, $row ) ) {
+			self::fr_form( $id, $fr, $post );
+		} elseif ( 'sensei' === $row['source'] ) {
+			echo '<p class="lb-muted">Le français se modifie dans Sensei : LogiQ reprend la modification à la prochaine comparaison.</p>';
+		}
+		echo '</section>';
 		foreach ( self::langs() as $l => $name ) {
 			$tr  = $all[ $l ] ?? null;
 			$st  = LB_Store::state( $fr, $tr );
@@ -199,6 +205,115 @@ class LB_Admin_Trad {
 			echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_trad_redo', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_trad_redo"><input type="hidden" name="id" value="' . (int) $id . '"><input type="hidden" name="langue" value="' . esc_attr( $l ) . '"><button class="button-link">Faire retraduire par l’IA</button></form></section>'; // phpcs:ignore
 		}
 		echo '</div></div>';
+	}
+
+	/**
+	 * Le français se modifie-t-il dans LogiQ ? Oui quand la banque ne suit pas Sensei (sauvegarde importée,
+	 * LogiQ autonome) ou que Sensei n'a pas (ou plus) la question ; les questions propres se modifient dans leur éditeur.
+	 */
+	public static function fr_editable( $id, $row ) {
+		if ( 'banque' === ( $row['source'] ?? '' ) ) {
+			return false;
+		}
+		if ( 'fichier' === LB_Sync::source() || ! LB_Sync::sensei_present() ) {
+			return true;
+		}
+		$p = get_post( $id );
+		return ! $p || 'question' !== $p->post_type;
+	}
+
+	/** Formulaire du texte français (banque autonome). */
+	private static function fr_form( $id, $fr, $post ) {
+		$t = $fr['type'];
+		echo '<details class="lb-fr-edit"' . ( isset( $_GET['fr'] ) ? ' open' : '' ) . '><summary class="button">Modifier le français</summary>'; // phpcs:ignore
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_fr_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_fr_save"><input type="hidden" name="id" value="' . (int) $id . '">'; // phpcs:ignore
+		echo self::field( 'titre', 'Question (avec l’énoncé complet pour un exercice)', $fr['titre'], 4 ); // phpcs:ignore
+		echo self::field( 'contenu', 'Texte complémentaire (HTML : tableau, image… ; vide si rien)', $fr['contenu'], 3 ); // phpcs:ignore
+		if ( 'boolean' === $t ) {
+			$v = 'true' === strtolower( (string) ( $fr['bonnes'][0] ?? '' ) );
+			echo '<p><b>Réponse</b><br><label><input type="radio" name="vrai" value="1"' . checked( $v, true, false ) . '> Vrai</label> <label><input type="radio" name="vrai" value="0"' . checked( $v, false, false ) . '> Faux</label></p>';
+		} else {
+			$lab = array(
+				'gap-fill'    => 'Texte à trous (avant||réponse||après ; réponses possibles séparées par |)',
+				'ordering'    => 'Éléments dans le bon ordre, un par ligne',
+				'single-line' => 'Réponse attendue',
+				'multi-line'  => 'Réponse attendue',
+			);
+			echo self::field( 'bonnes', $lab[ $t ] ?? 'Bonne(s) réponse(s), une par ligne', implode( "\n", (array) $fr['bonnes'] ), max( 2, count( (array) $fr['bonnes'] ) ) ); // phpcs:ignore
+			if ( 'multiple-choice' === $t ) {
+				echo self::field( 'fausses', 'Mauvaises réponses, une par ligne', implode( "\n", (array) $fr['fausses'] ), max( 3, count( (array) $fr['fausses'] ) ) ); // phpcs:ignore
+			}
+		}
+		echo self::field( 'explication', 'Explication', $fr['explication'], 3 ); // phpcs:ignore
+		echo self::field( 'theme', 'Thème', $fr['theme'], 1 ); // phpcs:ignore
+		echo '<p class="lb-muted">Les traductions allemande et italienne de cette question seront à refaire.</p>';
+		echo '<p><button class="button button-primary">Enregistrer le français</button></p></form></details>';
+	}
+
+	public static function do_fr_save() {
+		global $wpdb;
+		LB_Admin::check( 'lb_fr_save' );
+		$p   = wp_unslash( $_POST );
+		$id  = (int) ( $p['id'] ?? 0 );
+		$fr  = LB_Store::get( $id, 'fr' );
+		$row = LB_API::row( $id );
+		$go  = function ( $msg, $open = false ) use ( $id ) {
+			wp_safe_redirect( add_query_arg( array_filter( array( 'page' => 'lb-traduction', 'id' => $id, 'fr' => $open ? 1 : null, 'lb_msg' => rawurlencode( $msg ) ) ), admin_url( 'admin.php' ) ) );
+			exit;
+		};
+		if ( ! $fr || ! $row || ! self::fr_editable( $id, $row ) ) {
+			LB_Admin::back( 'lb-traductions', 'Cette question ne se modifie pas ici.' );
+		}
+		$lines = function ( $v ) {
+			return array_values( array_filter( array_map( 'trim', explode( "\n", str_replace( "\r", '', (string) $v ) ) ), 'strlen' ) );
+		};
+		$t     = $fr['type'];
+		$titre = sanitize_textarea_field( $p['titre'] ?? '' );
+		$titre = trim( preg_replace( '/\s+/u', ' ', $titre ) );
+		if ( 'boolean' === $t ) {
+			$bonnes  = array( ! empty( $p['vrai'] ) ? 'true' : 'false' );
+			$fausses = array();
+		} else {
+			$bonnes  = array_map( array( 'LB_Translate', 'clean' ), $lines( $p['bonnes'] ?? '' ) );
+			$fausses = 'multiple-choice' === $t ? array_map( array( 'LB_Translate', 'clean' ), $lines( $p['fausses'] ?? '' ) ) : (array) $fr['fausses'];
+		}
+		if ( '' === $titre ) {
+			$go( 'Pas enregistré : la question est vide.', true );
+		}
+		if ( 'boolean' !== $t && ! $bonnes ) {
+			$go( 'Pas enregistré : il faut au moins une bonne réponse.', true );
+		}
+		if ( 'gap-fill' === $t && 2 !== substr_count( $bonnes[0], '||' ) ) {
+			$go( 'Pas enregistré : le texte à trous doit avoir la forme « avant||réponse||après ».', true );
+		}
+		$d = array(
+			'type'        => $t,
+			'titre'       => $titre,
+			'contenu'     => wp_kses_post( trim( (string) ( $p['contenu'] ?? '' ) ) ),
+			'bonnes'      => $bonnes,
+			'fausses'     => $fausses,
+			'explication' => sanitize_textarea_field( $p['explication'] ?? '' ),
+			'image'       => $fr['image'],
+			'theme'       => sanitize_text_field( $p['theme'] ?? '' ),
+		);
+		LB_Store::put(
+			array(
+				array_merge(
+					$d,
+					array(
+						'question_id' => $id,
+						'langue'      => 'fr',
+						'empreinte'   => LB_Store::fingerprint( $d ),
+						'etat'        => 'source',
+						'note'        => 'Modifiée dans LogiQ le ' . wp_date( 'd.m.Y' ),
+					)
+				),
+			)
+		);
+		$wpdb->update( LB_DB::t( 'questions' ), array( 'titre' => $titre ), array( 'question_id' => $id ) );
+		LB_API::flush();
+		do_action( 'logibanque_question_updated', $id );
+		$go( 'Français enregistré. Les traductions de cette question sont à refaire.' );
 	}
 
 	private static function view( $c ) {

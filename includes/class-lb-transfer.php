@@ -37,6 +37,9 @@ class LB_Transfer {
 		add_action( 'admin_post_lb_import_full', array( __CLASS__, 'do_import_start' ) );
 		add_action( 'admin_post_lb_import_cancel', array( __CLASS__, 'do_import_cancel' ) );
 		add_action( 'wp_ajax_lb_import_step', array( __CLASS__, 'ajax_step' ) );
+		add_action( 'admin_post_lb_bundle', array( __CLASS__, 'do_bundle' ) );
+		add_action( 'admin_init', array( __CLASS__, 'maybe_bundle' ), 5 );
+		add_action( 'admin_notices', array( __CLASS__, 'bundle_notice' ) );
 	}
 
 	/* ---------- Dossiers de travail ---------- */
@@ -306,40 +309,166 @@ class LB_Transfer {
 		if ( ! $src ) {
 			LB_Admin::back( 'lb-import', 'Choisissez un fichier de sauvegarde LogiQ (.zip).' );
 		}
-		$dir = self::work_dir();
-		$r   = self::extract( $src, $dir );
+		$r = self::start_job( $src, $vider );
 		if ( is_wp_error( $r ) ) {
-			self::rrmdir( $dir );
 			LB_Admin::back( 'lb-import', $r->get_error_message() );
 		}
-		$m    = $r;
+		wp_safe_redirect( admin_url( 'admin.php?page=lb-import#lb-import-full' ) );
+		exit;
+	}
+
+	/**
+	 * Prépare un import (extraction contrôlée, travail en attente) ; les étapes se font ensuite par la page ouverte.
+	 *
+	 * @param string $src   Fichier zip.
+	 * @param bool   $vider Vider la banque avant.
+	 * @param array  $extra Données gardées dans le travail (ex. clé de la banque incluse).
+	 * @return true|WP_Error
+	 */
+	public static function start_job( $src, $vider, $extra = array() ) {
+		if ( get_option( self::JOB ) ) {
+			return new WP_Error( 'en_cours', 'Un import est déjà en cours : terminez-le ou annulez-le.' );
+		}
+		if ( ! class_exists( 'ZipArchive' ) ) {
+			return new WP_Error( 'zip', 'Import impossible : l’extension PHP « zip » manque sur ce serveur (demandez-la à l’hébergeur).' );
+		}
+		$dir = self::work_dir();
+		$m   = self::extract( $src, $dir );
+		if ( is_wp_error( $m ) ) {
+			self::rrmdir( $dir );
+			return $m;
+		}
 		$imgs = array();
 		foreach ( (array) ( $m['images'] ?? array() ) as $url => $rel ) {
 			if ( is_string( $url ) && self::safe_rel( $rel ) && is_file( "$dir/images/$rel" ) ) {
 				$imgs[] = array( (string) $url, (string) $rel );
 			}
 		}
-		$job = array(
-			'dir'     => $dir,
-			'vider'   => $vider,
-			'site'    => esc_url_raw( (string) ( $m['site'] ?? '' ) ),
-			'date'    => (string) ( $m['date'] ?? '' ),
-			'nombres' => (array) ( $m['nombres'] ?? array() ),
-			'listes'  => (array) ( $m['listes'] ?? array() ),
-			'images'  => $imgs,
-			'etape'   => 'tables',
-			'table'   => 0,
-			'ligne'   => 0,
-			'img'     => 0,
-			'map'     => array(), // ancienne adresse => array( nouvelle adresse, id de la pièce jointe )
-			'faits'   => array(),
-			'notes'   => array(),
-			'debut'   => current_time( 'mysql' ),
+		$job = array_merge(
+			array(
+				'dir'     => $dir,
+				'vider'   => (bool) $vider,
+				'site'    => esc_url_raw( (string) ( $m['site'] ?? '' ) ),
+				'date'    => (string) ( $m['date'] ?? '' ),
+				'nombres' => (array) ( $m['nombres'] ?? array() ),
+				'listes'  => (array) ( $m['listes'] ?? array() ),
+				'images'  => $imgs,
+				'etape'   => 'tables',
+				'table'   => 0,
+				'ligne'   => 0,
+				'img'     => 0,
+				'map'     => array(), // ancienne adresse => array( nouvelle adresse, id de la pièce jointe )
+				'faits'   => array(),
+				'notes'   => array(),
+				'debut'   => current_time( 'mysql' ),
+			),
+			$extra
 		);
 		update_option( self::JOB, $job, false );
 		delete_option( self::REPORT );
+		return true;
+	}
+
+	/* ---------- Banque incluse dans l'extension (LogiQ autonome) ---------- */
+
+	/**
+	 * Sauvegarde rangée dans le dossier banque/ de l'extension (édition autonome), ou ''.
+	 * Le fichier porte un nom aléatoire et le dossier a un .htaccess et un index.php : il ne se télécharge pas par son adresse.
+	 */
+	public static function bundle_file() {
+		$files = glob( LB_DIR . 'banque/*.zip' );
+		return $files ? (string) $files[0] : '';
+	}
+
+	/** Clé de la banque incluse : change avec le fichier. */
+	public static function bundle_key( $file = null ) {
+		$file = $file ? $file : self::bundle_file();
+		return $file ? basename( $file ) . '-' . filesize( $file ) : '';
+	}
+
+	/** Manifeste de la banque incluse (date, nombres), ou array(). */
+	public static function bundle_manifest() {
+		$file = self::bundle_file();
+		if ( ! $file || ! class_exists( 'ZipArchive' ) ) {
+			return array();
+		}
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $file ) ) {
+			return array();
+		}
+		$m = json_decode( (string) $zip->getFromName( 'manifest.json' ), true );
+		$zip->close();
+		return is_array( $m ) ? $m : array();
+	}
+
+	/**
+	 * Première ouverture de l'administration avec la banque incluse : si la banque de ce site est vide,
+	 * l'import de la banque incluse est préparé tout seul (il se fait page Importer / exporter ouverte).
+	 */
+	public static function maybe_bundle() {
+		$key = self::bundle_key();
+		if ( ! $key || ! lb_can_manage() || get_option( self::JOB ) || get_option( 'lb_bundle_done' ) === $key ) {
+			return;
+		}
+		global $wpdb;
+		$n = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . LB_DB::t( 'questions' ) ); // phpcs:ignore
+		if ( $n > 0 ) {
+			return; // banque déjà remplie : import seulement sur demande (bouton)
+		}
+		$r = self::start_job( self::bundle_file(), false, array( 'bundle' => $key ) );
+		if ( is_wp_error( $r ) ) {
+			update_option( 'lb_bundle_error', $r->get_error_message(), false );
+		}
+	}
+
+	public static function do_bundle() {
+		LB_Admin::check( 'lb_bundle' );
+		$file = self::bundle_file();
+		if ( ! $file ) {
+			LB_Admin::back( 'lb-import', 'Cette extension ne contient pas de banque.' );
+		}
+		if ( ! empty( $_POST['ignorer'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			update_option( 'lb_bundle_done', self::bundle_key(), false );
+			LB_Admin::back( 'lb-import', 'La banque incluse ne sera pas importée.' );
+		}
+		$vider = ! empty( $_POST['vider'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		$r     = self::start_job( $file, $vider, array( 'bundle' => self::bundle_key() ) );
+		if ( is_wp_error( $r ) ) {
+			LB_Admin::back( 'lb-import', $r->get_error_message() );
+		}
 		wp_safe_redirect( admin_url( 'admin.php?page=lb-import#lb-import-full' ) );
 		exit;
+	}
+
+	/** Avis dans l'administration pendant l'import de la banque incluse. */
+	public static function bundle_notice() {
+		$job = get_option( self::JOB );
+		if ( ! $job || empty( $job['bundle'] ) || ! lb_can_manage() || 'lb-import' === ( $_GET['page'] ?? '' ) ) { // phpcs:ignore
+			return;
+		}
+		echo '<div class="notice notice-info"><p><b>LogiQ installe sa banque de questions.</b> Ouvrez <a href="' . esc_url( admin_url( 'admin.php?page=lb-import#lb-import-full' ) ) . '">LogiQ › Importer / exporter</a> et laissez la page ouverte jusqu’à la fin (une à deux minutes).</p></div>';
+	}
+
+	/** Encadré « Banque incluse » de la page Importer / exporter. */
+	public static function bundle_box() {
+		$file = self::bundle_file();
+		if ( ! $file ) {
+			return;
+		}
+		$m    = self::bundle_manifest();
+		$n    = (array) ( $m['nombres'] ?? array() );
+		$done = get_option( 'lb_bundle_done' ) === self::bundle_key();
+		$post = esc_url( admin_url( 'admin-post.php' ) );
+		echo '<div class="lb-box" id="lb-bundle"><h2>Banque incluse dans l’extension</h2>';
+		echo '<p>Cette édition de LogiQ contient sa banque de questions (sauvegarde' . ( ! empty( $m['date'] ) ? ' du ' . esc_html( wp_date( 'd.m.Y', strtotime( $m['date'] ) ) ) : '' ) . ( ! empty( $m['site'] ) ? ' de ' . esc_html( $m['site'] ) : '' ) . ' : ' . number_format_i18n( (int) ( $n['questions'] ?? 0 ) ) . ' questions, ' . number_format_i18n( (int) ( $n['contenus'] ?? 0 ) ) . ' textes en français, allemand et italien, ' . (int) ( $n['modules'] ?? 0 ) . ' modules, ' . (int) ( $n['images'] ?? 0 ) . ' images). Elle fonctionne sans Sensei.</p>';
+		$err = (string) get_option( 'lb_bundle_error', '' );
+		if ( $err ) {
+			echo '<div class="notice notice-error inline"><p>' . esc_html( $err ) . '</p></div>';
+		}
+		echo '<p>' . ( $done ? '<b>Déjà importée sur ce site.</b> Vous pouvez la reprendre : les questions qui ont le même numéro sont remplacées.' : 'Pas encore importée sur ce site.' ) . '</p>';
+		echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_bundle', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_bundle">'; // phpcs:ignore
+		echo '<p><label><input type="checkbox" name="vider" value="1"> Vider d’abord la banque de ce site</label></p>';
+		echo '<p><button class="button button-primary">Importer la banque incluse</button>' . ( $done ? '' : ' <button class="button-link" name="ignorer" value="1">Ne pas l’importer</button>' ) . '</p></form></div>';
 	}
 
 	/**
@@ -735,6 +864,10 @@ class LB_Transfer {
 			}
 		}
 		LB_Store::apply_statements(); // sauvegarde d'une version plus ancienne : énoncés des exercices
+		if ( ! empty( $job['bundle'] ) ) {
+			update_option( 'lb_bundle_done', $job['bundle'], false );
+			delete_option( 'lb_bundle_error' );
+		}
 		update_option( LB_Sync::VERSION, LB_VERSION, false ); // pas de comparaison complète juste après
 		LB_API::flush();
 		$report = array(
@@ -794,6 +927,7 @@ class LB_Transfer {
 
 	/** Encadrés « Sauvegarde complète » et « Reprendre une sauvegarde » de la page Importer / exporter. */
 	public static function boxes() {
+		self::bundle_box();
 		$post = esc_url( admin_url( 'admin-post.php' ) );
 		$exp  = wp_nonce_url( admin_url( 'admin-post.php?action=lb_export_full' ), 'lb_export_full' );
 		echo '<div class="lb-box" id="lb-export-full"><h2>Sauvegarde complète (pour un autre site)</h2><p>Un fichier .zip avec toute la banque : questions, réponses, explications, traductions allemandes et italiennes (et leur état), modules, mots-clés, statistiques, questions propres et images. Il se reprend sur un autre site avec LogiQ, même si Sensei n’y a jamais été installé.</p><p><b>Le fichier contient tout le matériel de cours :</b> gardez-le privé (pas sur GitHub ni dans un dossier public).</p>';

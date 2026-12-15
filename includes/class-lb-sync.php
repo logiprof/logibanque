@@ -212,6 +212,11 @@ class LB_Sync {
 			'exclues'     => 0,
 			'arret'       => '',
 		);
+		$bundle = LB_Transfer::bundle_key();
+		if ( $bundle && get_option( 'lb_bundle_done' ) !== $bundle ) {
+			$report['arret'] = 'La banque incluse dans l’extension n’est pas encore importée (LogiQ › Importer / exporter) : pas de comparaison avec Sensei avant.';
+			return $report;
+		}
 		if ( 'fichier' === self::source() ) {
 			$report['arret'] = 'La banque vient d’une sauvegarde importée : pas de comparaison avec Sensei (voir « Source des questions »).';
 			return $report;

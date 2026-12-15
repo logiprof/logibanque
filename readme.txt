@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.6.0
+Stable tag: 1.7.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,10 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.7.0 =
+* Édition autonome : une sauvegarde LogiQ rangée dans le dossier banque/ de l'extension est importée toute seule à la première ouverture de l'administration si la banque du site est vide (sans reprendre Sensei ni les jeux à l'activation) ; sinon, encadré « Banque incluse » avec le bouton « Importer la banque incluse ». Pas de comparaison avec Sensei avant cet import. Les mises à jour de l'extension gardent la banque (elle est dans la base de données du site).
+* Modifier le français dans LogiQ (page « Texte et traductions ») quand la banque ne suit pas Sensei (sauvegarde importée, édition autonome) ou que Sensei n'a pas la question : question, texte complémentaire, réponses, explication, thème ; les traductions de la question sont alors à refaire.
+* LogiQ › Questions : lien « texte et traductions » pour chaque question.
 = 1.6.0 =
 * Énoncés des exercices de maths : un titre Sensei fait seulement d'un numéro d'exercice (« M802 – Mathématiques – Ex2 », « Ex 3 », « Exercice n° 1 ») est remplacé dans la banque par l'énoncé complet du texte de la question (question, données du calcul, listes) ; tableaux et images restent affichés sous l'énoncé. Devant une vraie question (« Ex 3 : Combien… ? »), seul le numéro est enlevé. Appliqué à la copie depuis Sensei, une fois aux questions déjà copiées (même sans Sensei) et aux sauvegardes importées ; les traductions de ces questions sont refaites.
 * Importer / exporter : encadré « Énoncés des exercices » avec les exercices sans énoncé dans Sensei et les questions qui renvoient à un autre exercice (« exercice précédent »), à vérifier.
