@@ -14,7 +14,7 @@ class LB_Admin_Trad {
 	const PER_PAGE = 40;
 
 	public static function init() {
-		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo', 'lb_fr_save', 'lb_fr_delete' ) as $a ) {
+		foreach ( array( 'lb_trad_settings', 'lb_trad_lot', 'lb_trad_retry', 'lb_trad_save', 'lb_trad_redo', 'lb_fr_save', 'lb_fr_delete', 'lb_fr_purge', 'lb_fr_forget' ) as $a ) {
 			add_action( 'admin_post_' . $a, array( __CLASS__, str_replace( array( 'lb_trad_', 'lb_fr_' ), array( 'do_', 'do_fr_' ), $a ) ) );
 		}
 	}
@@ -48,6 +48,8 @@ class LB_Admin_Trad {
 			echo '<span><a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=auto&langue=' . $l ) ) . '">' . number_format_i18n( $x['auto'] ) . ' à relire</a> · ' . number_format_i18n( $x['relue'] ) . ' relues · <span data-afaire="' . esc_attr( $l ) . '">' . number_format_i18n( $x['a_faire'] ) . '</span> à faire' . ( $x['perime'] ? ' (dont <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=perime&langue=' . $l ) ) . '">' . number_format_i18n( $x['perime'] ) . ' français modifié(s)</a>)' : '' ) . ( $x['erreur'] ? ' · <a href="' . esc_url( admin_url( 'admin.php?page=lb-traductions&etat=erreur&langue=' . $l ) ) . '" class="lb-hard">' . number_format_i18n( $x['erreur'] ) . ' en erreur</a>' : '' ) . '</span></div>';
 		}
 		echo '</div>';
+
+		self::purge_box( $post );
 
 		// Traduire maintenant.
 		$rest = $c['de']['a_faire'] + $c['it']['a_faire'];
@@ -281,6 +283,69 @@ class LB_Admin_Trad {
 		LB_API::flush();
 		do_action( 'logibanque_question_deleted', $id );
 		LB_Admin::back( 'logibanque', 'Question ' . $id . ' supprimée en français, en allemand et en italien.' );
+	}
+
+	/** La banque ne suit pas Sensei (sauvegarde importée, édition autonome) : on peut y supprimer des questions. */
+	public static function autonome() {
+		return 'fichier' === LB_Sync::source() || ! LB_Sync::sensei_present();
+	}
+
+	/** Encadré « Questions écartées des jeux » : les supprimer dans les trois langues. */
+	private static function purge_box( $post ) {
+		$e    = LB_Store::ecartees();
+		$ne   = count( $e['exclues'] );
+		$nd   = count( $e['doublons'] );
+		$gone = count( LB_Store::supprimees() );
+		if ( ! $ne && ! $nd && ! $gone ) {
+			return;
+		}
+		echo '<div class="lb-box"><h2>Questions écartées des jeux</h2>';
+		if ( $ne || $nd ) {
+			$lk = function ( $statut, $n, $txt ) {
+				return '<a href="' . esc_url( admin_url( 'admin.php?page=logibanque&statut=' . $statut ) ) . '">' . number_format_i18n( $n ) . ' ' . $txt . '</a>';
+			};
+			echo '<p>' . number_format_i18n( $ne + $nd ) . ' question(s) ne sont jamais tirées par les jeux : ' . $lk( 'exclu', $ne, 'exclue(s)' ) . ' et ' . $lk( 'doublon', $nd, 'doublon(s) d’une autre question' ) . '. Elles comptent pourtant dans les questions en français et dans les traductions « à faire ».</p>'; // phpcs:ignore
+			if ( self::autonome() ) {
+				echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_fr_purge', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_fr_purge">'; // phpcs:ignore
+				echo '<p>Les supprimer retire ces questions de la banque en <b>français</b>, en <b>allemand</b> et en <b>italien</b>, avec leur classement et leurs mots-clés (les statistiques sont gardées). <b>Impossible à annuler</b>, sauf en réimportant une sauvegarde après avoir oublié la liste ci-dessous. Une sauvegarde importée plus tard ne les remet pas. Les questions propres ne sont pas touchées.</p>';
+				echo '<p><label><input type="checkbox" name="confirme" value="1" required> Je confirme : supprimer ces ' . number_format_i18n( $ne + $nd ) . ' questions dans toutes les langues.</label></p>';
+				echo '<p><button class="button">Supprimer les questions écartées</button></p></form>';
+			} else {
+				echo '<p class="lb-muted">Cette banque suit Sensei : pour retirer ces questions, supprimez-les dans Sensei (elles seraient sinon recopiées à la prochaine comparaison). Elles restent de toute façon hors des jeux.</p>';
+			}
+		}
+		if ( $gone ) {
+			echo '<form method="post" action="' . $post . '">' . wp_nonce_field( 'lb_fr_forget', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="lb_fr_forget">'; // phpcs:ignore
+			echo '<p class="lb-muted">' . number_format_i18n( $gone ) . ' question(s) supprimée(s) sur ce site : une sauvegarde importée les laisse de côté. <button class="button-link">Oublier cette liste</button> (une sauvegarde pourra alors les remettre).</p></form>';
+		}
+		echo '</div>';
+	}
+
+	public static function do_fr_purge() {
+		LB_Admin::check( 'lb_fr_purge' );
+		$p = wp_unslash( $_POST );
+		if ( ! self::autonome() ) {
+			LB_Admin::back( 'lb-traductions', 'Cette banque suit Sensei : supprimez les questions dans Sensei.' );
+		}
+		if ( empty( $p['confirme'] ) ) {
+			LB_Admin::back( 'lb-traductions', 'Rien supprimé : cochez la confirmation.' );
+		}
+		$e   = LB_Store::ecartees();
+		$ids = array_merge( $e['exclues'], $e['doublons'] );
+		foreach ( array_chunk( $ids, 200 ) as $chunk ) {
+			LB_Store::delete_questions( $chunk );
+		}
+		LB_API::flush();
+		foreach ( $ids as $id ) {
+			do_action( 'logibanque_question_deleted', $id );
+		}
+		LB_Admin::back( 'lb-traductions', number_format_i18n( count( $ids ) ) . ' question(s) supprimée(s) en français, en allemand et en italien (' . count( $e['exclues'] ) . ' exclue(s), ' . count( $e['doublons'] ) . ' doublon(s)).' );
+	}
+
+	public static function do_fr_forget() {
+		LB_Admin::check( 'lb_fr_forget' );
+		LB_Store::forget_supprimees();
+		LB_Admin::back( 'lb-traductions', 'Liste des questions supprimées oubliée : une sauvegarde importée pourra les remettre.' );
 	}
 
 	public static function do_fr_save() {

@@ -597,6 +597,8 @@ class LB_Transfer {
 			return $job;
 		}
 		$cols = array_flip( (array) $wpdb->get_col( 'SHOW COLUMNS FROM ' . LB_DB::t( $t ) ) ); // phpcs:ignore
+		// Questions supprimées sur ce site : pas remises par la sauvegarde.
+		$gone = in_array( $t, array( 'questions', 'contenus', 'motscles', 'ecarts' ), true ) ? array_flip( LB_Store::supprimees() ) : array();
 		$fh   = new SplFileObject( $path );
 		$fh->seek( $job['ligne'] );
 		$batch = array();
@@ -610,6 +612,10 @@ class LB_Transfer {
 			}
 			$r = json_decode( $line, true );
 			if ( ! is_array( $r ) ) {
+				continue;
+			}
+			if ( $gone && isset( $r['question_id'] ) && isset( $gone[ (int) $r['question_id'] ] ) ) {
+				$job['ignorees'] = ( $job['ignorees'] ?? 0 ) + ( 'questions' === $t ? 1 : 0 );
 				continue;
 			}
 			$r = array_intersect_key( self::clean( $t, $r ), $cols );
@@ -862,6 +868,9 @@ class LB_Transfer {
 				LB_Sync::set_source( 'fichier' );
 				$job['notes'][] = 'La banque vient maintenant de cette sauvegarde : source des questions « Sauvegarde importée », sans comparaison avec Sensei.';
 			}
+		}
+		if ( ! empty( $job['ignorees'] ) ) {
+			$job['notes'][] = number_format_i18n( (int) $job['ignorees'] ) . ' question(s) de la sauvegarde laissée(s) de côté : elles avaient été supprimées sur ce site (Traductions › « Questions écartées des jeux »).';
 		}
 		LB_Store::apply_statements(); // sauvegarde d'une version plus ancienne : énoncés des exercices
 		if ( ! empty( $job['bundle'] ) ) {

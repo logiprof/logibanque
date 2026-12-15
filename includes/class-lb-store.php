@@ -20,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class LB_Store {
 
 	const LANGS = array( 'de', 'it' );
+	const SUPPR = 'lb_supprimees';
 
 	public static function t() {
 		return LB_DB::t( 'contenus' );
@@ -391,6 +392,35 @@ class LB_Store {
 			$wpdb->query( 'DELETE FROM ' . LB_DB::t( $tb ) . " WHERE question_id IN ($in)" ); // phpcs:ignore
 		}
 		self::delete( $ids );
+		// Retenues : une sauvegarde importée plus tard ne les remet pas dans la banque.
+		update_option( self::SUPPR, array_values( array_unique( array_merge( self::supprimees(), $ids ) ) ), false );
+	}
+
+	/** Numéros des questions supprimées sur ce site (dans toutes les langues). */
+	public static function supprimees() {
+		return array_values( array_filter( array_map( 'intval', (array) get_option( self::SUPPR, array() ) ) ) );
+	}
+
+	/** Oublie la liste des questions supprimées (une sauvegarde importée peut alors les remettre). */
+	public static function forget_supprimees() {
+		delete_option( self::SUPPR );
+	}
+
+	/**
+	 * Questions que les jeux ne tirent jamais : statut « exclue » ou doublon d'une autre question
+	 * (hors questions propres, qui se gèrent dans « Questions propres »).
+	 *
+	 * @return array{exclues:int[],doublons:int[]}
+	 */
+	public static function ecartees() {
+		global $wpdb;
+		$tq   = LB_DB::t( 'questions' );
+		$rows = (array) $wpdb->get_results( "SELECT question_id, statut, doublon_de FROM $tq WHERE source <> 'banque' AND ( statut = 'exclu' OR doublon_de > 0 )", ARRAY_A ); // phpcs:ignore
+		$out  = array( 'exclues' => array(), 'doublons' => array() );
+		foreach ( $rows as $r ) {
+			$out[ (int) $r['doublon_de'] > 0 ? 'doublons' : 'exclues' ][] = (int) $r['question_id'];
+		}
+		return $out;
 	}
 
 	/* ---------- Thème ---------- */
