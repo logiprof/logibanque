@@ -3,7 +3,7 @@
  * Plugin Name:       LogiQ – banque de questions
  * Plugin URI:        https://github.com/logiprof/LogiBanque
  * Description:       Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…), en français, allemand et italien : copie des questions Sensei comparée chaque semaine, questions propres, traductions par l’IA du site, domaines, charges, mots-clés et statistiques communes. Anciennement LogiBanque.
- * Version:           1.7.2
+ * Version:           1.8.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Carlos Fontes – LogiProf
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LB_VERSION', '1.7.2' );
+define( 'LB_VERSION', '1.8.0' );
 define( 'LB_FILE', __FILE__ );
 define( 'LB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LB_URL', plugin_dir_url( __FILE__ ) );
@@ -97,7 +97,7 @@ function logibanque_ready() {
 	return LB_DB::ready();
 }
 
-/** Modules : filtres annees, orientations, maths, domaine, actifs (défaut : actifs seulement). */
+/** Modules : filtres annees, orientations, semestres (1.8.0), maths, domaine, actifs (défaut : actifs seulement). */
 function lb_modules( $filtres = array() ) {
 	return LB_API::modules( $filtres );
 }

@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.7.2
+Stable tag: 1.8.0
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,10 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.8.0 =
+* Modules : nouveau champ « Semestre » (1 à 6) dans LogiQ › Modules, gardé dans les sauvegardes. Rappel en haut de la page : modules sans semestre, et semestre qui ne correspond pas à l'année (S1–S2 = 1re année, S3–S4 = 2e, S5–S6 = 3e).
+* lb_modules() accepte le filtre « semestres » (ex. array( 3, 4 )) et renvoie le semestre de chaque module.
+* Semestres fournis avec l'extension (includes/semestres.php) : appliqués une fois aux modules qui n'en ont pas encore ; un semestre choisi à la main n'est jamais remplacé.
 = 1.7.2 =
 * Traductions › encadré « Questions écartées des jeux » (banque qui ne suit pas Sensei : sauvegarde importée, édition autonome) : supprimer d'un coup les questions exclues et les doublons, en français, en allemand et en italien, avec confirmation. Elles ne comptent plus dans les traductions « à faire ».
 * Les questions supprimées sur un site (une à une ou d'un coup) sont retenues : une sauvegarde importée plus tard les laisse de côté (compte rendu de l'import). Lien « Oublier cette liste » pour pouvoir les remettre.

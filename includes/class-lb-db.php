@@ -2,7 +2,7 @@
 /**
  * Tables de la banque de questions.
  *
- * lb_modules   : modules de cours (année, orientation, domaine, domaine de remplacement).
+ * lb_modules   : modules de cours (année, orientation, semestre, domaine, domaine de remplacement).
  * lb_questions : classement de chaque question (question Sensei ou question propre « lb_question »).
  * lb_motscles  : mots-clés libres d'une question.
  * lb_stats     : tirages et réussites par question et par jeu.
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class LB_DB {
 
-	const DB_VERSION = '2';
+	const DB_VERSION = '3'; // 3 : colonne semestre des modules (1.8.0)
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -27,6 +27,7 @@ class LB_DB {
 		if ( get_option( 'lb_db_version' ) !== self::DB_VERSION ) {
 			self::install();
 		}
+		self::semestres_par_defaut();
 	}
 
 	public static function install() {
@@ -39,6 +40,7 @@ class LB_DB {
 			titre varchar(190) NOT NULL DEFAULT '',
 			annee varchar(5) NOT NULL DEFAULT '',
 			orientation varchar(20) NOT NULL DEFAULT '',
+			semestre varchar(3) NOT NULL DEFAULT '',
 			domaine varchar(20) NOT NULL DEFAULT '',
 			domaine2 varchar(20) NOT NULL DEFAULT '',
 			actif tinyint(1) NOT NULL DEFAULT 1,
@@ -171,6 +173,39 @@ class LB_DB {
 		return $n;
 	}
 
+	/** 1.8.0 · Semestre d'un module : « 1 » à « 6 », sinon vide (« S3 » et « 3 » sont acceptés). */
+	public static function clean_semestre( $v ) {
+		$v = preg_replace( '/[^0-9]/', '', (string) $v );
+		return in_array( $v, array( '1', '2', '3', '4', '5', '6' ), true ) ? $v : '';
+	}
+
+	/**
+	 * 1.8.0 · Semestres fournis avec l'extension (includes/semestres.php : code => semestre).
+	 * Appliqués une fois par version de la liste, seulement aux modules qui n'ont pas encore de semestre :
+	 * un semestre choisi à la main dans LogiQ › Modules n'est jamais remplacé.
+	 */
+	public static function semestres_par_defaut() {
+		$map = is_readable( LB_DIR . 'includes/semestres.php' ) ? (array) include LB_DIR . 'includes/semestres.php' : array();
+		if ( ! $map ) {
+			return;
+		}
+		$v = md5( wp_json_encode( $map ) );
+		if ( get_option( 'lb_semestres_v' ) === $v ) {
+			return;
+		}
+		global $wpdb;
+		foreach ( $map as $code => $se ) {
+			$se = self::clean_semestre( $se );
+			if ( $se ) {
+				$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t( 'modules' ) . " SET semestre = %s WHERE code = %s AND semestre = ''", $se, strtoupper( (string) $code ) ) ); // phpcs:ignore
+			}
+		}
+		update_option( 'lb_semestres_v', $v, false );
+		if ( class_exists( 'LB_API' ) ) {
+			LB_API::flush();
+		}
+	}
+
 	public static function put_module( $m, $replace = true ) {
 		global $wpdb;
 		$code = strtoupper( sanitize_text_field( $m['code'] ?? '' ) );
@@ -186,6 +221,10 @@ class LB_DB {
 			'domaine2'    => self::clean_domaine( $m['domaine2'] ?? '' ),
 			'actif'       => isset( $m['actif'] ) ? ( (int) $m['actif'] ? 1 : 0 ) : 1,
 		);
+		// 1.8.0 · Semestre (1 à 6) : changé seulement s'il est donné, pour ne pas l'effacer depuis la synchronisation.
+		if ( array_key_exists( 'semestre', (array) $m ) ) {
+			$data['semestre'] = self::clean_semestre( $m['semestre'] );
+		}
 		$exists = $wpdb->get_var( $wpdb->prepare( 'SELECT code FROM ' . self::t( 'modules' ) . ' WHERE code = %s', $code ) ); // phpcs:ignore
 		if ( ! $exists ) {
 			$wpdb->insert( self::t( 'modules' ), $data );

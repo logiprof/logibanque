@@ -118,6 +118,11 @@ class LB_Admin {
 		return $o;
 	}
 
+	/** 1.8.0 · Semestres des modules. */
+	private static function semestres() {
+		return array( '' => '—', '1' => 'Semestre 1', '2' => 'Semestre 2', '3' => 'Semestre 3', '4' => 'Semestre 4', '5' => 'Semestre 5', '6' => 'Semestre 6' );
+	}
+
 	private static function years() {
 		return array( '1' => '1re année', '2' => '2e année', '3' => '3e année', 'all' => 'Toutes (maths)' );
 	}
@@ -364,17 +369,31 @@ class LB_Admin {
 
 	public static function page_modules() {
 		global $wpdb;
-		if ( ! self::header( 'Modules', 'Année, orientation et domaine de chaque module de cours' ) ) {
+		if ( ! self::header( 'Modules', 'Année, orientation, semestre et domaine de chaque module de cours' ) ) {
 			return;
 		}
 		$counts = array();
 		foreach ( (array) $wpdb->get_results( 'SELECT module, COUNT(*) n FROM ' . LB_DB::t( 'questions' ) . ' GROUP BY module', ARRAY_A ) as $r ) { // phpcs:ignore
 			$counts[ $r['module'] ] = (int) $r['n'];
 		}
+		// 1.8.0 · Semestre : S1–S2 en 1re année, S3–S4 en 2e, S5–S6 en 3e. Les écarts sont signalés.
+		$ecarts = array();
+		$attend = array( '1' => '1', '2' => '1', '3' => '2', '4' => '2', '5' => '3', '6' => '3' );
+		foreach ( LB_API::all_modules() as $m ) {
+			$se = (string) ( $m['semestre'] ?? '' );
+			if ( $se && isset( $attend[ $se ] ) && $attend[ $se ] !== (string) $m['annee'] ) {
+				$ecarts[] = $m['code'] . ' (semestre ' . $se . ', ' . ( $m['annee'] ? $m['annee'] . 'e année' : 'sans année' ) . ')';
+			}
+		}
+		$sans = count( array_filter( LB_API::all_modules(), function ( $m ) { return '' === (string) ( $m['semestre'] ?? '' ) && 'all' !== $m['annee']; } ) );
+		echo '<p class="description">Le <b>semestre</b> (1 à 6) sert aux filtres des jeux (alpÉDIA : Année × Orientation × Semestre). Semestres 1 et 2 : 1re année ; 3 et 4 : 2e année ; 5 et 6 : 3e année. ' . ( $sans ? (int) $sans . ' module(s) sans semestre.' : 'Tous les modules ont un semestre.' ) . '</p>';
+		if ( $ecarts ) {
+			echo '<div class="notice notice-warning inline"><p>Semestre et année ne correspondent pas : ' . esc_html( implode( ', ', $ecarts ) ) . '.</p></div>';
+		}
 		echo '<p class="description">Le <b>domaine</b> est celui des questions du module. Le <b>domaine de remplacement</b> sert aux jeux qui répartissent les modules choisis par l’enseignant sur les domaines (LogiTour : couleurs des cases).</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'lb_save_modules' );
-		echo '<input type="hidden" name="action" value="lb_save_modules"><table class="widefat lb-table"><thead><tr><th>Code</th><th>Titre</th><th>Année</th><th>Orientation</th><th>Domaine</th><th>Domaine de remplacement</th><th>Questions</th><th>Actif</th></tr></thead><tbody>';
+		echo '<input type="hidden" name="action" value="lb_save_modules"><table class="widefat lb-table"><thead><tr><th>Code</th><th>Titre</th><th>Année</th><th>Orientation</th><th>Semestre</th><th>Domaine</th><th>Domaine de remplacement</th><th>Questions</th><th>Actif</th></tr></thead><tbody>';
 		$or = array( 'tc' => 'Tronc commun', 'stockage' => 'Stockage', 'distribution' => 'Distribution', 'transport' => 'Transport' );
 		foreach ( LB_API::all_modules() as $m ) {
 			$c = esc_attr( $m['code'] );
@@ -382,12 +401,13 @@ class LB_Admin {
 			echo '<td><input type="text" class="regular-text" name="m[' . $c . '][titre]" value="' . esc_attr( $m['titre'] ) . '" aria-label="Titre"></td>';
 			echo '<td>' . self::select( 'm[' . $c . '][annee]', self::years(), $m['annee'], 'aria-label="Année"' ) . '</td>'; // phpcs:ignore
 			echo '<td>' . self::select( 'm[' . $c . '][orientation]', $or + ( isset( $or[ $m['orientation'] ] ) || '' === $m['orientation'] ? array() : array( $m['orientation'] => $m['orientation'] ) ), $m['orientation'], 'aria-label="Orientation"' ) . '</td>'; // phpcs:ignore
+			echo '<td>' . self::select( 'm[' . $c . '][semestre]', self::semestres(), (string) ( $m['semestre'] ?? '' ), 'aria-label="Semestre"' ) . '</td>'; // phpcs:ignore
 			echo '<td>' . self::select( 'm[' . $c . '][domaine]', self::domaine_options(), $m['domaine'], 'aria-label="Domaine"' ) . '</td>'; // phpcs:ignore
 			echo '<td>' . self::select( 'm[' . $c . '][domaine2]', self::domaine_options(), $m['domaine2'], 'aria-label="Domaine de remplacement"' ) . '</td>'; // phpcs:ignore
 			echo '<td>' . (int) ( $counts[ $m['code'] ] ?? 0 ) . '</td>';
 			echo '<td><input type="hidden" name="m[' . $c . '][actif]" value="0"><input type="checkbox" name="m[' . $c . '][actif]" value="1"' . checked( (int) $m['actif'], 1, false ) . ' aria-label="Actif"></td></tr>';
 		}
-		echo '<tr class="lb-new"><td><input type="text" name="m[_new][code]" placeholder="M999" size="7" aria-label="Code du nouveau module"></td><td><input type="text" class="regular-text" name="m[_new][titre]" placeholder="Nouveau module" aria-label="Titre du nouveau module"></td><td>' . self::select( 'm[_new][annee]', self::years(), '1' ) . '</td><td>' . self::select( 'm[_new][orientation]', $or, 'tc' ) . '</td><td>' . self::select( 'm[_new][domaine]', self::domaine_options(), '' ) . '</td><td>' . self::select( 'm[_new][domaine2]', self::domaine_options(), '' ) . '</td><td></td><td><input type="hidden" name="m[_new][actif]" value="1"></td></tr>'; // phpcs:ignore
+		echo '<tr class="lb-new"><td><input type="text" name="m[_new][code]" placeholder="M999" size="7" aria-label="Code du nouveau module"></td><td><input type="text" class="regular-text" name="m[_new][titre]" placeholder="Nouveau module" aria-label="Titre du nouveau module"></td><td>' . self::select( 'm[_new][annee]', self::years(), '1' ) . '</td><td>' . self::select( 'm[_new][orientation]', $or, 'tc' ) . '</td><td>' . self::select( 'm[_new][semestre]', self::semestres(), '' ) . '</td><td>' . self::select( 'm[_new][domaine]', self::domaine_options(), '' ) . '</td><td>' . self::select( 'm[_new][domaine2]', self::domaine_options(), '' ) . '</td><td></td><td><input type="hidden" name="m[_new][actif]" value="1"></td></tr>'; // phpcs:ignore
 		echo '</tbody></table><p><label><input type="checkbox" name="apply_domaine" value="1"> Appliquer aussi le domaine du module à ses questions (si vous l’avez changé)</label></p><p><button class="button button-primary">Enregistrer les modules</button></p></form></div>';
 	}
 

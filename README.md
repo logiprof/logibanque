@@ -20,6 +20,7 @@ Dans l'en-tête de l'extension du jeu : `Requires Plugins: logibanque`. Puis :
 
 ```php
 // Une question Stockage de charge 2, en 1re et 2e années (tronc commun + maths), sans répéter les questions déjà tirées.
+// 1.8.0 : lb_modules( array( 'semestres' => array( 3, 4 ), 'orientations' => array( 'stockage' ) ) ) ; chaque module a aussi « semestre » (1 à 6, ou vide).
 $id = lb_draw( array( 'annees' => '1,2', 'orientations' => array( 'tc' ), 'maths' => true, 'domaine' => 'stockage', 'charge' => 2 ), $deja_tirees );
 $q  = lb_question( $id, $avec_reponse = false, $graine = $tirage_id ); // texte, type, choix, image, module, repère, thème, domaine, charge
 lb_record( $id, 'monjeu' );            // tirage
