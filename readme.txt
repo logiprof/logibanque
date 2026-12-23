@@ -3,7 +3,7 @@ Contributors: logiprof
 Requires at least: 6.5
 Tested up to: 6.8
 Requires PHP: 8.1
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv2 or later
 
 Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…).
@@ -17,6 +17,10 @@ Banque de questions commune à tous les jeux de LogiProf (LogiTour, LogiPoly…)
 * Réservé aux administrateurs.
 
 == Changelog ==
+= 1.8.1 =
+* Modules : champs « Formation » (CFC, AFP, CFC et AFP), « Année AFP » (1re ou 2e) et « Semestre AFP » (S1 à S4) dans LogiQ › Modules : un module commun peut avoir une autre année et un autre semestre en AFP. Rappel des modules AFP sans année AFP ou au semestre qui ne correspond pas.
+* lb_modules() accepte le filtre « formations » (cfc, afp ; un module sans formation compte comme CFC).
+* includes/semestres.php accepte aussi la formation, l'année et le semestre AFP.
 = 1.8.0 =
 * Modules : nouveau champ « Semestre » (1 à 6) dans LogiQ › Modules, gardé dans les sauvegardes. Rappel en haut de la page : modules sans semestre, et semestre qui ne correspond pas à l'année (S1–S2 = 1re année, S3–S4 = 2e, S5–S6 = 3e).
 * lb_modules() accepte le filtre « semestres » (ex. array( 3, 4 )) et renvoie le semestre de chaque module.

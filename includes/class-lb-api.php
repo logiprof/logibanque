@@ -6,6 +6,7 @@
  *   annees       array|string  années des modules : array( '1', '2' ) ou « 1,2 » (vide = toutes)
  *   orientations array         orientations des modules : tc, stockage… (vide = toutes)
  *   semestres    array|string  semestres des modules, 1 à 6 (1.8.0 ; vide = tous)
+ *   formations   array|string  cfc, afp (1.8.1 ; vide = toutes ; un module sans formation compte comme CFC)
  *   maths        bool          inclure les modules communs aux 3 années (année « all »), défaut true
  *   modules      array         seulement ces modules
  *   domaine      string|array  domaine(s) de la question
@@ -59,6 +60,7 @@ class LB_API {
 	public static function modules( $f = array() ) {
 		$years = isset( $f['annees'] ) ? self::years( $f['annees'] ) : array();
 		$or    = array_filter( array_map( 'sanitize_key', (array) ( $f['orientations'] ?? array() ) ) );
+		$fo    = array_filter( array_map( 'sanitize_key', is_array( $f['formations'] ?? null ) ? $f['formations'] : explode( ',', (string) ( $f['formations'] ?? '' ) ) ) );
 		$se    = array_filter( array_map( array( 'LB_DB', 'clean_semestre' ), is_array( $f['semestres'] ?? null ) ? $f['semestres'] : explode( ',', (string) ( $f['semestres'] ?? '' ) ) ) );
 		$maths = ! isset( $f['maths'] ) || $f['maths'];
 		$out   = array();
@@ -72,6 +74,9 @@ class LB_API {
 				}
 			} elseif ( ( $years && ! in_array( $m['annee'], $years, true ) ) || ( $or && ! in_array( $m['orientation'], $or, true ) ) || ( $se && ! in_array( (string) ( $m['semestre'] ?? '' ), $se, true ) ) ) {
 				continue;
+			}
+			if ( $fo && ! array_intersect( $fo, explode( ',', '' !== (string) ( $m['formation'] ?? '' ) ? (string) $m['formation'] : 'cfc' ) ) ) {
+				continue; // 1.8.1 · formation vide = CFC
 			}
 			if ( ! empty( $f['domaine'] ) && $m['domaine'] !== $f['domaine'] ) {
 				continue;

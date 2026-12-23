@@ -2,7 +2,7 @@
 /**
  * Tables de la banque de questions.
  *
- * lb_modules   : modules de cours (année, orientation, semestre, domaine, domaine de remplacement).
+ * lb_modules   : modules de cours (formation CFC/AFP, année, orientation, semestre, année et semestre AFP, domaine, domaine de remplacement).
  * lb_questions : classement de chaque question (question Sensei ou question propre « lb_question »).
  * lb_motscles  : mots-clés libres d'une question.
  * lb_stats     : tirages et réussites par question et par jeu.
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class LB_DB {
 
-	const DB_VERSION = '3'; // 3 : colonne semestre des modules (1.8.0)
+	const DB_VERSION = '4'; // 3 : semestre des modules (1.8.0) ; 4 : formation, année et semestre AFP (1.8.1)
 
 	public static function t( $name ) {
 		global $wpdb;
@@ -41,6 +41,9 @@ class LB_DB {
 			annee varchar(5) NOT NULL DEFAULT '',
 			orientation varchar(20) NOT NULL DEFAULT '',
 			semestre varchar(3) NOT NULL DEFAULT '',
+			formation varchar(10) NOT NULL DEFAULT '',
+			annee_afp varchar(3) NOT NULL DEFAULT '',
+			semestre_afp varchar(3) NOT NULL DEFAULT '',
 			domaine varchar(20) NOT NULL DEFAULT '',
 			domaine2 varchar(20) NOT NULL DEFAULT '',
 			actif tinyint(1) NOT NULL DEFAULT 1,
@@ -173,6 +176,14 @@ class LB_DB {
 		return $n;
 	}
 
+	/** 1.8.1 · Formation d'un module : « cfc », « afp » ou « cfc,afp » (vide = CFC, comme avant). */
+	public static function clean_formation( $v ) {
+		$v = strtolower( is_array( $v ) ? implode( ',', $v ) : (string) $v );
+		$c = false !== strpos( $v, 'cfc' ) || false !== strpos( $v, 'les2' );
+		$a = false !== strpos( $v, 'afp' ) || false !== strpos( $v, 'les2' );
+		return $c && $a ? 'cfc,afp' : ( $a ? 'afp' : ( $c ? 'cfc' : '' ) );
+	}
+
 	/** 1.8.0 · Semestre d'un module : « 1 » à « 6 », sinon vide (« S3 » et « 3 » sont acceptés). */
 	public static function clean_semestre( $v ) {
 		$v = preg_replace( '/[^0-9]/', '', (string) $v );
@@ -194,10 +205,19 @@ class LB_DB {
 			return;
 		}
 		global $wpdb;
-		foreach ( $map as $code => $se ) {
-			$se = self::clean_semestre( $se );
-			if ( $se ) {
-				$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t( 'modules' ) . " SET semestre = %s WHERE code = %s AND semestre = ''", $se, strtoupper( (string) $code ) ) ); // phpcs:ignore
+		foreach ( $map as $code => $val ) {
+			// Valeur : semestre CFC, ou tableau ( 'semestre', 'formation', 'annee_afp', 'semestre_afp' ). Seuls les champs encore vides sont remplis.
+			$val = is_array( $val ) ? $val : array( 'semestre' => $val );
+			$net = array(
+				'semestre'     => self::clean_semestre( $val['semestre'] ?? '' ),
+				'formation'    => self::clean_formation( $val['formation'] ?? '' ),
+				'annee_afp'    => in_array( (string) ( $val['annee_afp'] ?? '' ), array( '1', '2' ), true ) ? (string) $val['annee_afp'] : '',
+				'semestre_afp' => (int) self::clean_semestre( $val['semestre_afp'] ?? '' ) <= 4 ? self::clean_semestre( $val['semestre_afp'] ?? '' ) : '',
+			);
+			foreach ( $net as $col => $v ) {
+				if ( '' !== $v ) {
+					$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::t( 'modules' ) . " SET {$col} = %s WHERE code = %s AND {$col} = ''", $v, strtoupper( (string) $code ) ) ); // phpcs:ignore
+				}
 			}
 		}
 		update_option( 'lb_semestres_v', $v, false );
@@ -224,6 +244,17 @@ class LB_DB {
 		// 1.8.0 · Semestre (1 à 6) : changé seulement s'il est donné, pour ne pas l'effacer depuis la synchronisation.
 		if ( array_key_exists( 'semestre', (array) $m ) ) {
 			$data['semestre'] = self::clean_semestre( $m['semestre'] );
+		}
+		// 1.8.1 · Formation (CFC, AFP ou les deux) et, pour l'AFP, son année (1–2) et son semestre (1–4).
+		if ( array_key_exists( 'formation', (array) $m ) ) {
+			$data['formation'] = self::clean_formation( $m['formation'] );
+		}
+		if ( array_key_exists( 'annee_afp', (array) $m ) ) {
+			$data['annee_afp'] = in_array( (string) $m['annee_afp'], array( '1', '2' ), true ) ? (string) $m['annee_afp'] : '';
+		}
+		if ( array_key_exists( 'semestre_afp', (array) $m ) ) {
+			$v                    = self::clean_semestre( $m['semestre_afp'] );
+			$data['semestre_afp'] = (int) $v <= 4 ? $v : '';
 		}
 		$exists = $wpdb->get_var( $wpdb->prepare( 'SELECT code FROM ' . self::t( 'modules' ) . ' WHERE code = %s', $code ) ); // phpcs:ignore
 		if ( ! $exists ) {
